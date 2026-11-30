@@ -1,6 +1,6 @@
 // The below copyright notice and the license permission notice
 // shall be included in all copies or substantial portions.
-// Copyright (C) 2022-2025 Nezaboodka Software <contact@nezaboodka.com>
+// Copyright (C) 2022-2026 Nezaboodka Software <contact@nezaboodka.com>
 // License: https://raw.githubusercontent.com/nezaboodka/verstak/master/LICENSE
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
@@ -36,6 +36,7 @@ export class DefaultInputStyling extends Styling implements InputStyling {
   @cache
   get field(): string { return css`
     padding: ${this.$.outlinePadding};
+    cursor: text;
   `}
 
   @cache
