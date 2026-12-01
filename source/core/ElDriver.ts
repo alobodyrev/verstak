@@ -50,7 +50,6 @@ export class ElImpl<T extends Element = any, M = any, D = any> implements El<T, 
   private _textIsEditable: boolean
   private _sealed: Direction | undefined
   private _splitView: Direction | undefined
-  private _hasStylingPresets: boolean
 
   constructor(node: RtNode<El<T, M, D>>) {
     // System-managed properties
@@ -82,12 +81,10 @@ export class ElImpl<T extends Element = any, M = any, D = any> implements El<T, 
     this._textIsEditable = false
     this._sealed = undefined
     this._splitView = undefined
-    this._hasStylingPresets = false
   }
 
   prepareForUpdate(): void {
     this._place = undefined // reset
-    this._hasStylingPresets = false // reset
   }
 
   get rank(): number { return this.node.rank }
@@ -336,8 +333,10 @@ export class ElImpl<T extends Element = any, M = any, D = any> implements El<T, 
   }
 
   useStylingPreset(stylingPresetName: string, enabled?: boolean): void {
-    ElImpl.applyStylingPreset(this, this._hasStylingPresets, stylingPresetName, enabled)
-    this._hasStylingPresets = true
+    for (const name of stylingPresetName.split(/\s+/)) {
+      if (name.length > 0)
+        ElImpl.applyStylingPreset(this, name, enabled)
+    }
   }
 
   protected *children(onlyAfter?: ElImpl): Generator<ElImpl> {
@@ -798,13 +797,12 @@ export class ElImpl<T extends Element = any, M = any, D = any> implements El<T, 
     }
   }
 
-  private static applyStylingPreset<T extends Element>(element: ElImpl<T, any>, secondary: boolean, styleName: string, enabled?: boolean): void {
+  private static applyStylingPreset<T extends Element>(element: ElImpl<T, any>, styleName: string, enabled?: boolean): void {
+    // Always toggle via classList. Assigning `native.className = …` on the first
+    // preset used to wipe Verstak layout classes (`v5k-element`, `v5k-h-*`, …).
     const native = element.native
     enabled ??= true
-    if (secondary)
-      native.classList.toggle(styleName, enabled)
-    else
-      native.className = enabled ? styleName : ""
+    native.classList.toggle(styleName, enabled)
   }
 }
 
