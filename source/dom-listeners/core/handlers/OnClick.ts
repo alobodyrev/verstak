@@ -6,8 +6,8 @@
 // automatically licensed under the license referred above.
 
 import { ReactiveTreeNode, ToggleRef, Transaction } from "reactronic"
-import { El } from "../core/El.js"
-import { Fragment } from "../core/elements/Fragment.js"
+import { El } from "../../../core/El.js"
+import { Fragment } from "../../../core/elements/Fragment.js"
 import {
   ClickButtonFilter,
   isAllowedClickEvent,

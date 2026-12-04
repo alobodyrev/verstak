@@ -5,6 +5,12 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-export type { ClickButtonFilter } from "./clickHelpers.js"
-export type { ClickAction, ClickActionAsync } from "./OnClick.js"
-export { OnClick, OnClickAsync } from "./OnClick.js"
+export type { ClickButtonFilter, ClickAction, ClickActionAsync } from "./core/handlers/api.js"
+export { OnClick, OnClickAsync } from "./core/handlers/api.js"
+
+export type { ButtonModel, ToggleModel, InputModel } from "./components/api.js"
+export {
+  Button, ButtonModelBase, composeButtonModel,
+  Toggle, composeToggleModel,
+  Input, composeInputModel,
+} from "./components/api.js"
