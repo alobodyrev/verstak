@@ -69,14 +69,16 @@ type ClickHandlerModel = {
  * @param action Sync callback, `ToggleRef`, or `undefined` (no-op).
  * @param key Optional Fragment key for stable identity under the parent.
  * @param buttons Which buttons invoke the action; default `"left"`.
+ * @param nativeTarget Optional explicit native host; defaults to the nearest `HTMLElement`/`SVGElement`.
  * @returns The Fragment node, or `undefined` when `action` is `undefined`.
  */
 export function OnClick(
   action: ClickAction,
   key?: string,
   buttons: ClickButtonFilter = "left",
+  nativeTarget?: Element,
 ): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
-  return describeDomClick(action, key, buttons, invokeSyncClickAction)
+  return describeDomClick(action, key, buttons, invokeSyncClickAction, nativeTarget)
 }
 
 /**
@@ -92,14 +94,16 @@ export function OnClick(
  * @param action Async callback, `ToggleRef`, or `undefined` (no-op).
  * @param key Optional Fragment key for stable identity under the parent.
  * @param buttons Which buttons invoke the action; default `"left"`.
+ * @param nativeTarget Optional explicit native host; defaults to the nearest `HTMLElement`/`SVGElement`.
  * @returns The Fragment node, or `undefined` when `action` is `undefined`.
  */
 export function OnClickAsync(
   action: ClickActionAsync,
   key?: string,
   buttons: ClickButtonFilter = "left",
+  nativeTarget?: Element,
 ): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
-  return describeDomClick(action, key, buttons, invokeAsyncClickAction)
+  return describeDomClick(action, key, buttons, invokeAsyncClickAction, nativeTarget)
 }
 
 function describeDomClick(
@@ -107,6 +111,7 @@ function describeDomClick(
   key: string | undefined,
   buttons: ClickButtonFilter,
   invoke: (action: AnyClickAction, event: MouseEvent) => void,
+  nativeTarget: Element | undefined,
 ): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
   if (action === undefined) {
     return undefined
@@ -115,9 +120,11 @@ function describeDomClick(
   return Fragment<ClickHandlerModel>({
     key,
     creation(el) {
-      const hostNode = ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
-        n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
-      const native = hostNode?.element.native as Element | undefined
+      const hostNode = nativeTarget === undefined
+        ? ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
+          n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
+        : undefined
+      const native = nativeTarget ?? hostNode?.element.native as Element | undefined
       const model: ClickHandlerModel = {
         action,
         buttons,
@@ -138,9 +145,11 @@ function describeDomClick(
       }
       model.action = action
       model.invoke = invoke
-      const hostNode = ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
-        n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
-      const native = hostNode?.element.native as Element | undefined
+      const hostNode = nativeTarget === undefined
+        ? ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
+          n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
+        : undefined
+      const native = nativeTarget ?? hostNode?.element.native as Element | undefined
       const buttonsChanged = model.buttons !== buttons
       model.buttons = buttons
       // Element recreates its partition when the first child changes. The fragment
