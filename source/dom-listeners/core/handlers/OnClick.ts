@@ -53,6 +53,8 @@ type ClickHandlerModel = {
  * Call inside the parent's `setup` (or `creation`). A Fragment resolves the
  * nearest host with an `HTMLElement`/`SVGElement`, attaches listeners once,
  * refreshes the action on each `setup`, and removes them on `destruction`.
+ * On each `setup`, the host is resolved again; if its native element changed
+ * (for example, because its partition was recreated), listeners move to the new host.
  *
  * - **Left** (default): native `click`.
  * - **Right:** native `auxclick` with `button === 2`.
@@ -78,7 +80,8 @@ export function OnClick(
 }
 
 /**
- * Same lifecycle and nesting rules as {@link OnClick}, for **async** handlers.
+ * Same lifecycle and nesting rules as {@link OnClick}, including moving listeners
+ * when the resolved native host changes, for **async** handlers.
  *
  * The handler runs inside `Transaction.run` until the first `await`; the returned
  * `Promise` is then awaited. Rejections are not swallowed (rethrown on a microtask).
@@ -135,9 +138,20 @@ function describeDomClick(
       }
       model.action = action
       model.invoke = invoke
+      const hostNode = ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
+        n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
+      const native = hostNode?.element.native as Element | undefined
       const buttonsChanged = model.buttons !== buttons
       model.buttons = buttons
-      if (buttonsChanged && model.native !== undefined) {
+      // Element recreates its partition when the first child changes. The fragment
+      // is reused, so the listener must follow the new host native.
+      if (native !== model.native) {
+        detachClickListeners(model)
+        model.native = native
+        if (native !== undefined)
+          syncClickListeners(model)
+      }
+      else if (buttonsChanged && model.native !== undefined) {
         syncClickListeners(model)
       }
     },
