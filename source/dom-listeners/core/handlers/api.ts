@@ -6,5 +6,5 @@
 // automatically licensed under the license referred above.
 
 export type { ClickButtonFilter } from "./clickHelpers.js"
-export type { ClickAction, ClickActionAsync } from "./OnClick.js"
+export type { ClickAction, ClickActionAsync, ClickOptions } from "./OnClick.js"
 export { OnClick, OnClickAsync } from "./OnClick.js"

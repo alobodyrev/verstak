@@ -221,7 +221,7 @@ function InputPopup(model: InputModel, styling: InputStyling): ReactiveTreeNode<
                 this.contentWrapping = false
                 OnClick(() => {
                   model.selected = x
-                }, "select")
+                }, { key: "select" })
               },
             })
           }

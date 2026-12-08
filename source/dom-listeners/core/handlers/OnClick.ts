@@ -16,34 +16,42 @@ import {
   wantsPrimaryClickListener,
 } from "./clickHelpers.js"
 
+/** Optional arguments for {@link OnClick} and {@link OnClickAsync}. */
+export type ClickOptions = {
+  /** Fragment key for stable identity under the parent. */
+  key?: string
+  /** Explicit native host; defaults to the nearest `HTMLElement`/`SVGElement`. */
+  nativeTarget?: Element
+  /** Which buttons invoke the action; default `"left"`. */
+  buttons?: ClickButtonFilter
+}
+
 /**
- * Sync click action for {@link OnClick}: a void handler, {@link ToggleRef},
- * or `undefined` (no subscription).
+ * Sync click action for {@link OnClick}: a void handler or {@link ToggleRef}.
+ * Omit the call when there is no action.
  */
 export type ClickAction =
   | ((event: MouseEvent) => void)
   | ToggleRef
-  | undefined
 
 /**
- * Async click action for {@link OnClickAsync}: a Promise-returning handler,
- * {@link ToggleRef}, or `undefined` (no subscription).
+ * Async click action for {@link OnClickAsync}: a Promise-returning handler
+ * or {@link ToggleRef}. Omit the call when there is no action.
  */
 export type ClickActionAsync =
   | ((event: MouseEvent) => Promise<void>)
   | ToggleRef
-  | undefined
 
 type AnyClickAction = ClickAction | ClickActionAsync
 
 /** @internal Fragment model for DOM click listener lifecycle. */
 type ClickHandlerModel = {
-  action: AnyClickAction
+  action: AnyClickAction | undefined
   buttons: ClickButtonFilter
   native: Element | undefined
   onClick: ((event: Event) => void) | undefined
   onAuxClick: ((event: Event) => void) | undefined
-  invoke: (action: AnyClickAction, event: MouseEvent) => void
+  invoke: (action: AnyClickAction | undefined, event: MouseEvent) => void
 }
 
 /**
@@ -66,19 +74,15 @@ type ClickHandlerModel = {
  * Sync errors propagate immediately (no async wrapper). For Promise-based
  * handlers use {@link OnClickAsync}.
  *
- * @param action Sync callback, `ToggleRef`, or `undefined` (no-op).
- * @param key Optional Fragment key for stable identity under the parent.
- * @param buttons Which buttons invoke the action; default `"left"`.
- * @param nativeTarget Optional explicit native host; defaults to the nearest `HTMLElement`/`SVGElement`.
- * @returns The Fragment node, or `undefined` when `action` is `undefined`.
+ * @param action Sync callback or `ToggleRef`. Required; do not call when there is no action.
+ * @param options Optional Fragment key, button filter, and explicit native host.
+ * @returns The Fragment node that owns the listeners.
  */
 export function OnClick(
   action: ClickAction,
-  key?: string,
-  buttons: ClickButtonFilter = "left",
-  nativeTarget?: Element,
-): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
-  return describeDomClick(action, key, buttons, invokeSyncClickAction, nativeTarget)
+  options?: ClickOptions,
+): ReactiveTreeNode<El<void, ClickHandlerModel>> {
+  return describeDomClick(action, options, invokeSyncClickAction)
 }
 
 /**
@@ -91,31 +95,25 @@ export function OnClick(
  *
  * `ToggleRef` is applied synchronously (same as {@link OnClick}).
  *
- * @param action Async callback, `ToggleRef`, or `undefined` (no-op).
- * @param key Optional Fragment key for stable identity under the parent.
- * @param buttons Which buttons invoke the action; default `"left"`.
- * @param nativeTarget Optional explicit native host; defaults to the nearest `HTMLElement`/`SVGElement`.
- * @returns The Fragment node, or `undefined` when `action` is `undefined`.
+ * @param action Async callback or `ToggleRef`. Required; do not call when there is no action.
+ * @param options Optional Fragment key, button filter, and explicit native host.
+ * @returns The Fragment node that owns the listeners.
  */
 export function OnClickAsync(
   action: ClickActionAsync,
-  key?: string,
-  buttons: ClickButtonFilter = "left",
-  nativeTarget?: Element,
-): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
-  return describeDomClick(action, key, buttons, invokeAsyncClickAction, nativeTarget)
+  options?: ClickOptions,
+): ReactiveTreeNode<El<void, ClickHandlerModel>> {
+  return describeDomClick(action, options, invokeAsyncClickAction)
 }
 
 function describeDomClick(
   action: AnyClickAction,
-  key: string | undefined,
-  buttons: ClickButtonFilter,
-  invoke: (action: AnyClickAction, event: MouseEvent) => void,
-  nativeTarget: Element | undefined,
-): ReactiveTreeNode<El<void, ClickHandlerModel>> | undefined {
-  if (action === undefined) {
-    return undefined
-  }
+  options: ClickOptions | undefined,
+  invoke: (action: AnyClickAction | undefined, event: MouseEvent) => void,
+): ReactiveTreeNode<El<void, ClickHandlerModel>> {
+  const key = options?.key
+  const buttons = options?.buttons ?? "left"
+  const nativeTarget = options?.nativeTarget
 
   return Fragment<ClickHandlerModel>({
     key,
@@ -237,7 +235,7 @@ function dispatchClick(model: ClickHandlerModel, event: MouseEvent): void {
 }
 
 /** Sync path: no Promise, no microtask; errors propagate on the call stack. */
-function invokeSyncClickAction(action: AnyClickAction, event: MouseEvent): void {
+function invokeSyncClickAction(action: AnyClickAction | undefined, event: MouseEvent): void {
   if (action === undefined) {
     return
   }
@@ -255,7 +253,7 @@ function invokeSyncClickAction(action: AnyClickAction, event: MouseEvent): void 
  * Async path: sync prelude inside Transaction, then await the Promise.
  * ToggleRef stays synchronous.
  */
-function invokeAsyncClickAction(action: AnyClickAction, event: MouseEvent): void {
+function invokeAsyncClickAction(action: AnyClickAction | undefined, event: MouseEvent): void {
   if (action === undefined) {
     return
   }

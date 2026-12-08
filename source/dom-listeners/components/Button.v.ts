@@ -131,7 +131,7 @@ export function Button<M extends ButtonModel = ButtonModel, D = unknown>(
             m.notifyClicked()
           }
           m.action?.()
-        }, "OnClick")
+        }, { key: "OnClick" })
       },
       setup() {
         const m = this.model

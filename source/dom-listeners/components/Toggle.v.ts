@@ -93,7 +93,7 @@ export function Toggle<M extends ToggleModel = ToggleModel, D = unknown>(
           const m = this.model
           m.checked = !m.checked
           m.action?.()
-        }, "OnClick")
+        }, { key: "OnClick" })
       },
       setup() {
         const m = this.model
