@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, runSensitive, transaction, LoggingLevel, Transaction } from "reactronic"
+import { options, runSensitive, signal, transaction, LoggingLevel, Transaction } from "reactronic"
 import { grabElementDataList, SymDataForSensor } from "./DataForSensor.js"
 import { HtmlElementSensor } from "./HtmlElementSensor.js"
 
@@ -31,30 +31,40 @@ export class KeyboardSensor extends HtmlElementSensor {
   down: string
   up: string
   modifiers: KeyboardModifiers
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onKeyDown: (e: KeyboardEvent) => void
+  @signal(false) private readonly _onKeyUp: (e: KeyboardEvent) => void
+  @signal(false) private readonly _onWindowBlur: (e: FocusEvent) => void
 
   constructor(element: HTMLElement | SVGElement) {
     super(element)
     this.down = ""
     this.up = ""
     this.modifiers = KeyboardModifiers.none
+    this._isListening = false
+    this._onKeyDown = this.onKeyDown.bind(this)
+    this._onKeyUp = this.onKeyUp.bind(this)
+    this._onWindowBlur = this.doWindowBlur.bind(this)
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("keydown", this.onKeyDown.bind(this), { capture: true })
-          element.addEventListener("keyup", this.onKeyUp.bind(this), { capture: true })
-
-          window.addEventListener("blur", this.doWindowBlur.bind(this), { capture: true })
+          element.addEventListener("keydown", this._onKeyDown, { capture: true })
+          element.addEventListener("keyup", this._onKeyUp, { capture: true })
+          window.addEventListener("blur", this._onWindowBlur, { capture: true })
         }
         else {
-          element.removeEventListener("keydown", this.onKeyDown.bind(this), { capture: true })
-          element.removeEventListener("keyup", this.onKeyUp.bind(this), { capture: true })
-
-          window.removeEventListener("blur", this.doWindowBlur.bind(this), { capture: true })
+          element.removeEventListener("keydown", this._onKeyDown, { capture: true })
+          element.removeEventListener("keyup", this._onKeyUp, { capture: true })
+          window.removeEventListener("blur", this._onWindowBlur, { capture: true })
         }
       }, e => { /* nop */ })
     })

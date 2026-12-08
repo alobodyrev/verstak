@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, transaction, LoggingLevel, ToggleRef, Transaction } from "reactronic"
+import { options, signal, transaction, LoggingLevel, ToggleRef, Transaction } from "reactronic"
 import { objectHasMember } from "../ElUtils.js"
 import { grabElementDataList, SymDataForSensor } from "./DataForSensor.js"
 import { HtmlElementSensor } from "./HtmlElementSensor.js"
@@ -27,12 +27,20 @@ export class FocusSensor extends HtmlElementSensor {
   activeData: unknown
   oldActiveData: unknown
   contextElementDataList: unknown[]
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onFocusIn: (e: FocusEvent) => void
+  @signal(false) private readonly _onFocusOut: (e: FocusEvent) => void
+  @signal(false) private readonly _onMouseDown: (e: MouseEvent) => void
 
   constructor(element: HTMLElement | SVGElement, windowSensor: WindowSensor) {
     super(element, windowSensor)
     this.activeData = undefined
     this.oldActiveData = undefined
     this.contextElementDataList = []
+    this._isListening = false
+    this._onFocusIn = this.onFocusIn.bind(this)
+    this._onFocusOut = this.onFocusOut.bind(this)
+    this._onMouseDown = this.onMouseDown.bind(this)
   }
 
   @transaction
@@ -58,19 +66,23 @@ export class FocusSensor extends HtmlElementSensor {
 
   @transaction
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("focusin", this.onFocusIn.bind(this), { capture: true })
-          element.addEventListener("focusout", this.onFocusOut.bind(this), { capture: true })
-          element.addEventListener("mousedown", this.onMouseDown.bind(this), { capture: true })
+          element.addEventListener("focusin", this._onFocusIn, { capture: true })
+          element.addEventListener("focusout", this._onFocusOut, { capture: true })
+          element.addEventListener("mousedown", this._onMouseDown, { capture: true })
         }
         else {
-          element.removeEventListener("focusin", this.onFocusIn.bind(this), { capture: true })
-          element.removeEventListener("focusout", this.onFocusOut.bind(this), { capture: true })
-          element.removeEventListener("mousedown", this.onMouseDown.bind(this), { capture: true })
+          element.removeEventListener("focusin", this._onFocusIn, { capture: true })
+          element.removeEventListener("focusout", this._onFocusOut, { capture: true })
+          element.removeEventListener("mousedown", this._onMouseDown, { capture: true })
         }
       }, e => { /* nop */ })
     })

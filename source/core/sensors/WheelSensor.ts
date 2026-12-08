@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, Reentrance, transaction, LoggingLevel, Transaction } from "reactronic"
+import { options, Reentrance, signal, transaction, LoggingLevel, Transaction } from "reactronic"
 import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { BasePointerSensor } from "./BasePointerSensor.js"
@@ -14,24 +14,32 @@ export class WheelSensor extends BasePointerSensor {
   target: unknown = undefined
   deltaX: number
   deltaY: number
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onWheel: (e: WheelEvent) => void
 
   constructor(element: HTMLElement | SVGElement) {
     super(element)
     this.target = undefined
     this.deltaX = Infinity
     this.deltaY = Infinity
+    this._isListening = false
+    this._onWheel = this.onWheel.bind(this)
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("wheel", this.onWheel.bind(this), { capture: true, passive: true })
+          element.addEventListener("wheel", this._onWheel, { capture: true, passive: true })
         }
         else {
-          element.removeEventListener("wheel", this.onWheel.bind(this), { capture: true })
+          element.removeEventListener("wheel", this._onWheel, { capture: true, passive: true })
         }
       }, e => { /* nop */ })
     })

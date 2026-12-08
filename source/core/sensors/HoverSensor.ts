@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, transaction, LoggingLevel, Transaction } from "reactronic"
+import { options, signal, transaction, LoggingLevel, Transaction } from "reactronic"
 import { SymDataForSensor, findTargetElementData } from "./DataForSensor.js"
 import { BasePointerSensor } from "./BasePointerSensor.js"
 import { KeyboardModifiers, extractModifierKeys } from "./KeyboardSensor.js"
@@ -19,29 +19,43 @@ export type IHoverable = {
 export class HoverSensor extends BasePointerSensor {
   isHovered: boolean
   target: unknown = undefined
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onPointerEnter: (e: PointerEvent) => void
+  @signal(false) private readonly _onPointerOver: (e: PointerEvent) => void
+  @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
+  @signal(false) private readonly _onPointerLeave: (e: PointerEvent) => void
 
   constructor(element: HTMLElement | SVGElement) {
     super(element)
     this.isHovered = false
     this.target = undefined
+    this._isListening = false
+    this._onPointerEnter = this.onPointerEnter.bind(this)
+    this._onPointerOver = this.onPointerOver.bind(this)
+    this._onPointerMove = this.onPointerMove.bind(this)
+    this._onPointerLeave = this.onPointerLeave.bind(this)
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("pointerenter", this.onPointerEnter.bind(this))
-          element.addEventListener("pointerover", this.onPointerOver.bind(this), { capture: true })
-          element.addEventListener("pointermove", this.onPointerMove.bind(this), { capture: true })
-          element.addEventListener("pointerleave", this.onPointerLeave.bind(this))
+          element.addEventListener("pointerenter", this._onPointerEnter)
+          element.addEventListener("pointerover", this._onPointerOver, { capture: true })
+          element.addEventListener("pointermove", this._onPointerMove, { capture: true })
+          element.addEventListener("pointerleave", this._onPointerLeave)
         }
         else {
-          element.removeEventListener("pointerenter", this.onPointerEnter.bind(this))
-          element.removeEventListener("pointerover", this.onPointerOver.bind(this), { capture: true })
-          element.removeEventListener("pointermove", this.onPointerMove.bind(this), { capture: true })
-          element.removeEventListener("pointerleave", this.onPointerLeave.bind(this))
+          element.removeEventListener("pointerenter", this._onPointerEnter)
+          element.removeEventListener("pointerover", this._onPointerOver, { capture: true })
+          element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
+          element.removeEventListener("pointerleave", this._onPointerLeave)
         }
       }, e => { /* nop */ })
     })

@@ -43,6 +43,14 @@ export class HtmlDragSensor extends HtmlElementSensor {
   immediatePositionX: number // position relative to browser's viewport
   immediatePositionY: number // position relative to browser's viewport
   immediateModifiers: KeyboardModifiers
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onDragStart: (e: DragEvent) => void
+  @signal(false) private readonly _onDrag: (e: DragEvent) => void
+  @signal(false) private readonly _onDragEnter: (e: DragEvent) => void
+  @signal(false) private readonly _onDragLeave: (e: DragEvent) => void
+  @signal(false) private readonly _onDragOver: (e: DragEvent) => void
+  @signal(false) private readonly _onDrop: (e: DragEvent) => void
+  @signal(false) private readonly _onDragEnd: (e: DragEvent) => void
 
   constructor(element: HTMLElement | SVGElement, windowSensor: WindowSensor) {
     super(element, windowSensor)
@@ -74,6 +82,14 @@ export class HtmlDragSensor extends HtmlElementSensor {
     this.immediatePositionX = Infinity
     this.immediatePositionY = Infinity
     this.immediateModifiers = KeyboardModifiers.none
+    this._isListening = false
+    this._onDragStart = this.onDragStart.bind(this)
+    this._onDrag = this.onDrag.bind(this)
+    this._onDragEnter = this.onDragEnter.bind(this)
+    this._onDragLeave = this.onDragLeave.bind(this)
+    this._onDragOver = this.onDragOver.bind(this)
+    this._onDrop = this.onDrop.bind(this)
+    this._onDragEnd = this.onDragEnd.bind(this)
   }
 
   getData(format: string): unknown {
@@ -98,27 +114,31 @@ export class HtmlDragSensor extends HtmlElementSensor {
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("dragstart", this.onDragStart.bind(this), { capture: true })
-          element.addEventListener("drag", this.onDrag.bind(this), { capture: true })
-          element.addEventListener("dragenter", this.onDragEnter.bind(this), { capture: false })
-          element.addEventListener("dragleave", this.onDragLeave.bind(this), { capture: false })
-          element.addEventListener("dragover", this.onDragOver.bind(this), { capture: true })
-          element.addEventListener("drop", this.onDrop.bind(this), { capture: true })
-          element.addEventListener("dragend", this.onDragEnd.bind(this), { capture: true })
+          element.addEventListener("dragstart", this._onDragStart, { capture: true })
+          element.addEventListener("drag", this._onDrag, { capture: true })
+          element.addEventListener("dragenter", this._onDragEnter, { capture: false })
+          element.addEventListener("dragleave", this._onDragLeave, { capture: false })
+          element.addEventListener("dragover", this._onDragOver, { capture: true })
+          element.addEventListener("drop", this._onDrop, { capture: true })
+          element.addEventListener("dragend", this._onDragEnd, { capture: true })
         }
         else {
-          element.removeEventListener("dragstart", this.onDragStart.bind(this), { capture: true })
-          element.removeEventListener("drag", this.onDrag.bind(this), { capture: true })
-          element.removeEventListener("dragenter", this.onDragEnter.bind(this), { capture: false })
-          element.removeEventListener("dragleave", this.onDragLeave.bind(this), { capture: false })
-          element.removeEventListener("dragover", this.onDragOver.bind(this), { capture: true })
-          element.removeEventListener("drop", this.onDrop.bind(this), { capture: true })
-          element.removeEventListener("dragend", this.onDragEnd.bind(this), { capture: true })
+          element.removeEventListener("dragstart", this._onDragStart, { capture: true })
+          element.removeEventListener("drag", this._onDrag, { capture: true })
+          element.removeEventListener("dragenter", this._onDragEnter, { capture: false })
+          element.removeEventListener("dragleave", this._onDragLeave, { capture: false })
+          element.removeEventListener("dragover", this._onDragOver, { capture: true })
+          element.removeEventListener("drop", this._onDrop, { capture: true })
+          element.removeEventListener("dragend", this._onDragEnd, { capture: true })
         }
       }, e => { /* nop */ })
     })

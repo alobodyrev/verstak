@@ -5,6 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
+import { SymHtmlSensors } from "./DataForSensor.js"
 import { FocusSensor } from "./FocusSensor.js"
 import { HoverSensor } from "./HoverSensor.js"
 import { HtmlDragSensor } from "./HtmlDragSensor.js"
@@ -119,5 +120,17 @@ export class HtmlSensors {
     this._htmlDrag = undefined
     this._button = undefined
     this._pointer = undefined
+  }
+
+  dispose(): void {
+    this._focus?.listen(false)
+    this._hover?.listen(false)
+    this._keyboard?.listen(false)
+    this._wheel?.listen(false)
+    this._scroll?.listen(false)
+    this._htmlDrag?.listen(false)
+    this._button?.listen(false)
+    this._pointer?.listen(false)
+    delete (this._element as any)[SymHtmlSensors]
   }
 }

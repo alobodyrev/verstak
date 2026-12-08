@@ -5,29 +5,37 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, Reentrance, transaction, LoggingLevel, Transaction } from "reactronic"
+import { options, Reentrance, signal, transaction, LoggingLevel, Transaction } from "reactronic"
 import { HtmlElementSensor } from "./HtmlElementSensor.js"
 
 export class ScrollSensor extends HtmlElementSensor {
   x: number
   y: number
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onScroll: (e: Event) => void
 
   constructor(element: HTMLElement | SVGElement) {
     super(element)
     this.x = Infinity
     this.y = Infinity
+    this._isListening = false
+    this._onScroll = this.onScroll.bind(this)
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("scroll", this.onScroll.bind(this), { capture: true, passive: true })
+          element.addEventListener("scroll", this._onScroll, { capture: true, passive: true })
         }
         else {
-          element.removeEventListener("scroll", this.onScroll.bind(this), { capture: true })
+          element.removeEventListener("scroll", this._onScroll, { capture: true, passive: true })
         }
       }, e => { /* nop */ })
     })

@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { options, Reentrance, transaction, Transaction, LoggingLevel } from "reactronic"
+import { options, signal, Reentrance, transaction, Transaction, LoggingLevel } from "reactronic"
 import { extractPointerButton, isPointerButtonDown, PointerButton, BasePointerSensor } from "./BasePointerSensor.js"
 import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
@@ -26,6 +26,12 @@ export class ButtonSensor extends BasePointerSensor {
   selectedX: number // position relative to browser's viewport
   selectedY: number // position relative to browser's viewport
   selected: boolean
+  @signal(false) private _isListening: boolean
+  @signal(false) private readonly _onPointerDown: (e: PointerEvent) => void
+  @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
+  @signal(false) private readonly _onPointerUp: (e: PointerEvent) => void
+  @signal(false) private readonly _onLostPointerCapture: (e: PointerEvent) => void
+  @signal(false) private readonly _onKeyDown: (e: KeyboardEvent) => void
 
   constructor(element: HTMLElement | SVGElement, windowSensor: WindowSensor) {
     super(element, windowSensor)
@@ -36,26 +42,36 @@ export class ButtonSensor extends BasePointerSensor {
     this.selectedX = Infinity
     this.selectedY = Infinity
     this.selected = false
+    this._isListening = false
+    this._onPointerDown = this.onPointerDown.bind(this)
+    this._onPointerMove = this.onPointerMove.bind(this)
+    this._onPointerUp = this.onPointerUp.bind(this)
+    this._onLostPointerCapture = this.onLostPointerCapture.bind(this)
+    this._onKeyDown = this.onKeyDown.bind(this)
   }
 
   listen(enabled: boolean = true): void {
+    if (this._isListening === enabled) {
+      return
+    }
+    this._isListening = enabled
     const t = Transaction.current
     Transaction.outside(() => {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
-          element.addEventListener("pointerdown", this.onPointerDown.bind(this), { capture: true })
-          element.addEventListener("pointermove", this.onPointerMove.bind(this), { capture: true })
-          element.addEventListener("pointerup", this.onPointerUp.bind(this), { capture: true })
-          element.addEventListener("lostpointercapture", this.onLostPointerCapture.bind(this), { capture: true })
-          element.addEventListener("keydown", this.onKeyDown.bind(this), { capture: true })
+          element.addEventListener("pointerdown", this._onPointerDown, { capture: true })
+          element.addEventListener("pointermove", this._onPointerMove, { capture: true })
+          element.addEventListener("pointerup", this._onPointerUp, { capture: true })
+          element.addEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
+          element.addEventListener("keydown", this._onKeyDown, { capture: true })
         }
         else {
-          element.removeEventListener("pointerdown", this.onPointerDown.bind(this), { capture: true })
-          element.removeEventListener("pointermove", this.onPointerMove.bind(this), { capture: true })
-          element.removeEventListener("pointerup", this.onPointerUp.bind(this), { capture: true })
-          element.removeEventListener("lostpointercapture", this.onLostPointerCapture.bind(this), { capture: true })
-          element.removeEventListener("keydown", this.onKeyDown.bind(this), { capture: true })
+          element.removeEventListener("pointerdown", this._onPointerDown, { capture: true })
+          element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
+          element.removeEventListener("pointerup", this._onPointerUp, { capture: true })
+          element.removeEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
+          element.removeEventListener("keydown", this._onKeyDown, { capture: true })
         }
       }, e => { /* nop */ })
     })
