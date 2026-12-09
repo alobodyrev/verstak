@@ -43,6 +43,7 @@ export class PointerSensor extends BasePointerSensor {
   immediatePositionY: number // position relative to browser's viewport
   immediateModifiers: KeyboardModifiers
   @signal(false) private _isListening: boolean
+  @signal(false) private _isMoveListening: boolean
   @signal(false) private readonly _onPointerDown: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerUp: (e: PointerEvent) => void
@@ -84,6 +85,7 @@ export class PointerSensor extends BasePointerSensor {
     this.immediatePositionY = Infinity
     this.immediateModifiers = KeyboardModifiers.none
     this._isListening = false
+    this._isMoveListening = false
     this._onPointerDown = this.onPointerDown.bind(this)
     this._onPointerMove = this.onPointerMove.bind(this)
     this._onPointerUp = this.onPointerUp.bind(this)
@@ -110,14 +112,13 @@ export class PointerSensor extends BasePointerSensor {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
           element.addEventListener("pointerdown", this._onPointerDown, { capture: true })
-          element.addEventListener("pointermove", this._onPointerMove, { capture: true })
           element.addEventListener("pointerup", this._onPointerUp, { capture: true })
           element.addEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
           element.addEventListener("keydown", this._onKeyDown, { capture: true })
         }
         else {
+          this.detachPointerMove()
           element.removeEventListener("pointerdown", this._onPointerDown, { capture: true })
-          element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
           element.removeEventListener("pointerup", this._onPointerUp, { capture: true })
           element.removeEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
           element.removeEventListener("keydown", this._onKeyDown, { capture: true })
@@ -133,6 +134,9 @@ export class PointerSensor extends BasePointerSensor {
     if (!this.dragStarted && this.clickable === undefined &&
       (button === PointerButton.left || button === PointerButton.right)) {
       this.tryClickingOrDragging(e)
+    }
+    if (this.clickable !== undefined || this.draggableData !== undefined) {
+      this.attachPointerMove()
     }
   }
 
@@ -294,6 +298,7 @@ export class PointerSensor extends BasePointerSensor {
 
   @transaction @options({ logging: LoggingLevel.Off })
   protected reset(): void {
+    this.detachPointerMove()
     this.pointerButton = PointerButton.none
     this.clickable = undefined
     this.clicking = undefined
@@ -322,7 +327,27 @@ export class PointerSensor extends BasePointerSensor {
     this.immediatePositionX = Infinity
     this.immediatePositionY = Infinity
     this.immediateModifiers = KeyboardModifiers.none
+    this.hotPositionX = Infinity
+    this.hotPositionY = Infinity
     this.revision++
+  }
+
+  private attachPointerMove(): void {
+    if (this._isMoveListening) {
+      return
+    }
+    const element = this.sourceElement as HTMLElement
+    element.addEventListener("pointermove", this._onPointerMove, { capture: true })
+    this._isMoveListening = true
+  }
+
+  private detachPointerMove(): void {
+    if (!this._isMoveListening) {
+      return
+    }
+    const element = this.sourceElement as HTMLElement
+    element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
+    this._isMoveListening = false
   }
 
   protected updateClicking(e: PointerEvent): boolean {
