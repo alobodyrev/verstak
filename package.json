@@ -11,8 +11,7 @@
     ".": "./build/dist/source/api.js",
     "./core": "./build/dist/source/core/api.js",
     "./html": "./build/dist/source/html/api.js",
-    "./svg": "./build/dist/source/svg/api.js",
-    "./dom-listeners": "./build/dist/source/dom-listeners/api.js"
+    "./svg": "./build/dist/source/svg/api.js"
   },
 
   "files": [
