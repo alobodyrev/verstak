@@ -27,6 +27,8 @@ export class ButtonSensor extends BasePointerSensor {
   selectedY: number // position relative to browser's viewport
   selected: boolean
   @signal(false) private _isListening: boolean
+  @signal(false) private _isMoveListening: boolean
+  @signal(false) private _capturedPointerId: number | undefined
   @signal(false) private readonly _onPointerDown: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerUp: (e: PointerEvent) => void
@@ -43,6 +45,8 @@ export class ButtonSensor extends BasePointerSensor {
     this.selectedY = Infinity
     this.selected = false
     this._isListening = false
+    this._isMoveListening = false
+    this._capturedPointerId = undefined
     this._onPointerDown = this.onPointerDown.bind(this)
     this._onPointerMove = this.onPointerMove.bind(this)
     this._onPointerUp = this.onPointerUp.bind(this)
@@ -60,15 +64,16 @@ export class ButtonSensor extends BasePointerSensor {
       t.whenFinished(true).then(() => {
         const element = this.sourceElement as HTMLElement // WORKAROUND (covers SVGElement cases)
         if (enabled) {
+          // pointermove is attached only during press/selecting (see attachPointerMove).
           element.addEventListener("pointerdown", this._onPointerDown, { capture: true })
-          element.addEventListener("pointermove", this._onPointerMove, { capture: true })
           element.addEventListener("pointerup", this._onPointerUp, { capture: true })
           element.addEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
           element.addEventListener("keydown", this._onKeyDown, { capture: true })
         }
         else {
+          this.detachPointerMove()
+          this.releaseCapturedPointer()
           element.removeEventListener("pointerdown", this._onPointerDown, { capture: true })
-          element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
           element.removeEventListener("pointerup", this._onPointerUp, { capture: true })
           element.removeEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
           element.removeEventListener("keydown", this._onKeyDown, { capture: true })
@@ -78,17 +83,22 @@ export class ButtonSensor extends BasePointerSensor {
   }
 
   protected onPointerDown(e: PointerEvent): void {
-    // this.sourceElement?.setPointerCapture(e.pointerId)
-    if (this.state === ButtonState.released && (this.pointerButton === PointerButton.none))
+    if (this.state === ButtonState.released && (this.pointerButton === PointerButton.none)) {
       this.press(e)
+    }
+    if (this.state === ButtonState.pressed) {
+      this.capturePointer(e.pointerId)
+      this.attachPointerMove()
+    }
     this.setPreventDefaultAndStopPropagation(e)
   }
 
   protected onPointerMove(e: PointerEvent): void {
     const state = this.state
     if (isPointerButtonDown(this.pointerButton, e.buttons)) {
-      if (state === ButtonState.pressed || state === ButtonState.selecting)
+      if (state === ButtonState.pressed || state === ButtonState.selecting) {
         this.selecting(e)
+      }
     }
     else if (state !== ButtonState.released) {
       this.cancel()
@@ -108,11 +118,11 @@ export class ButtonSensor extends BasePointerSensor {
         this.release()
       }
     }
-    else
+    else {
       this.cancel()
+    }
     this.reset()
     this.setPreventDefaultAndStopPropagation(e)
-    // this.sourceElement?.releasePointerCapture(e.pointerId)
   }
 
   protected onLostPointerCapture(e: PointerEvent): void {
@@ -184,6 +194,8 @@ export class ButtonSensor extends BasePointerSensor {
 
   @transaction @options({ logging: LoggingLevel.Off })
   protected reset(): void {
+    this.detachPointerMove()
+    this.releaseCapturedPointer()
     this.preventDefault = false
     this.stopPropagation = false
     this.state = ButtonState.released
@@ -201,17 +213,44 @@ export class ButtonSensor extends BasePointerSensor {
   protected updateSensorData(e: PointerEvent): void {
     this.preventDefault = false
     this.stopPropagation = false
-    // const targetPath = e.composedPath()
-    // const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    // const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ['button'])
     this.modifiers = extractModifierKeys(e)
     this.positionX = e.clientX
     this.positionY = e.clientY
     this.revision++
   }
 
-  // @reaction
-  // protected debug(): void {
-  //   console.log(`Button stage = ${ButtonState[this.state]}, originData = ${this.originData}, selected = ${this.selected}, selectedData = ${this.selectedData}, selectedXY = (${this.selectedX}, ${this.selectedY})`)
-  // }
+  private attachPointerMove(): void {
+    if (this._isMoveListening) {
+      return
+    }
+    const element = this.sourceElement as HTMLElement
+    element.addEventListener("pointermove", this._onPointerMove, { capture: true })
+    this._isMoveListening = true
+  }
+
+  private detachPointerMove(): void {
+    if (!this._isMoveListening) {
+      return
+    }
+    const element = this.sourceElement as HTMLElement
+    element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
+    this._isMoveListening = false
+  }
+
+  private capturePointer(pointerId: number): void {
+    this.sourceElement?.setPointerCapture(pointerId)
+    this._capturedPointerId = pointerId
+  }
+
+  private releaseCapturedPointer(): void {
+    const pointerId = this._capturedPointerId
+    if (pointerId === undefined) {
+      return
+    }
+    const element = this.sourceElement
+    if (element !== undefined && element.hasPointerCapture(pointerId)) {
+      element.releasePointerCapture(pointerId)
+    }
+    this._capturedPointerId = undefined
+  }
 }

@@ -117,6 +117,7 @@ function describeDomClick(
 
   return Fragment<ClickHandlerModel>({
     key,
+    signalArgs: { action, nativeTarget, buttons },
     creation(el) {
       const hostNode = nativeTarget === undefined
         ? ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>

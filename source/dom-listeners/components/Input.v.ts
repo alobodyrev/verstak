@@ -15,6 +15,7 @@ import { Icon } from "../../components/Icon.v.js"
 import { Theme, InputStyling } from "../../components/Theme.js"
 import { rxModel, ValuesOrRefs } from "../../components/common/Utils.js"
 import { OnClick } from "../core/handlers/OnClick.js"
+import { OnScroll } from "../core/handlers/OnScroll.js"
 
 /**
  * View model of {@link Input}.
@@ -39,12 +40,7 @@ type FieldListeners = {
   onKeyUp: (event: Event) => void
 }
 
-type PopupListeners = {
-  onScroll: (event: Event) => void
-}
-
 const fieldListenersByNative = new WeakMap<HTMLElement, FieldListeners>()
-const popupListenersByNative = new WeakMap<HTMLElement, PopupListeners>()
 
 /** Creates a default {@link InputModel}. */
 export function composeInputModel<T>(props?: Partial<ValuesOrRefs<InputModel<T>>>): InputModel<T> {
@@ -69,7 +65,7 @@ export function composeInputModel<T>(props?: Partial<ValuesOrRefs<InputModel<T>>
  *
  * - Field: native `keydown` / `keyup` write `text` inside `Transaction.run`
  *   (apply-key uses `event.key`, not KeyboardSensor).
- * - Popup: native `scroll` updates `position`; option click sets `selected`.
+ * - Popup: {@link OnScroll} updates `position`; option click sets `selected`.
  * - Focus: `dataForSensor.focus` + {@link OnFocus} (FocusSensor remains the owner).
  *
  * Extend via `setup(el, base) { ...; base() }` like other `verstak/dom-listeners`
@@ -191,22 +187,18 @@ function InputPopup(model: InputModel, styling: InputStyling): ReactiveTreeNode<
       key: InputPopup.name,
       mode: Mode.primitive,
       creation(el, base) {
-        const e = this.native
         this.useStylingPreset(styling.popup)
         // Prefer auto sizing over the shared theme's fixed product height.
         this.style.overflow = "auto"
         this.style.height = "auto"
         this.style.maxHeight = "12rem"
-        const onScroll = (): void => {
-          Transaction.run(null, () => {
-            model.position = e.scrollTop
-          })
-        }
-        e.addEventListener("scroll", onScroll)
-        popupListenersByNative.set(e, { onScroll })
         base()
       },
       setup() {
+        const e = this.native
+        OnScroll(() => {
+          model.position = e.scrollTop
+        }, { key: "popup-scroll", nativeTarget: e })
         const visible = this.overlayVisible = model.isEditMode
         if (visible) {
           const options = model.options
@@ -226,15 +218,6 @@ function InputPopup(model: InputModel, styling: InputStyling): ReactiveTreeNode<
             })
           }
         }
-      },
-      destruction(el, base) {
-        const e = this.native
-        const bag = popupListenersByNative.get(e)
-        if (bag !== undefined) {
-          e.removeEventListener("scroll", bag.onScroll)
-          popupListenersByNative.delete(e)
-        }
-        base()
       },
     })
   )

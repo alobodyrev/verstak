@@ -7,8 +7,10 @@
 
 export type {
   ClickButtonFilter, ClickAction, ClickActionAsync, ClickOptions,
+  ScrollAction, ScrollOptions,
+  WheelAction, WheelOptions,
 } from "./core/handlers/api.js"
-export { OnClick, OnClickAsync } from "./core/handlers/api.js"
+export { OnClick, OnClickAsync, OnScroll, OnWheel } from "./core/handlers/api.js"
 
 export type { ButtonModel, ToggleModel, InputModel } from "./components/api.js"
 export {

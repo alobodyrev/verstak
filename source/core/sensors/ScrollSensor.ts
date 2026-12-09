@@ -35,7 +35,8 @@ export class ScrollSensor extends HtmlElementSensor {
           element.addEventListener("scroll", this._onScroll, { capture: true, passive: true })
         }
         else {
-          element.removeEventListener("scroll", this._onScroll, { capture: true, passive: true })
+          // removeEventListener matches capture only; passive is add-only.
+          element.removeEventListener("scroll", this._onScroll, { capture: true })
         }
       }, e => { /* nop */ })
     })

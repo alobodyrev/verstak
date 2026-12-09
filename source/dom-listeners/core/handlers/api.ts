@@ -8,3 +8,7 @@
 export type { ClickButtonFilter } from "./clickHelpers.js"
 export type { ClickAction, ClickActionAsync, ClickOptions } from "./OnClick.js"
 export { OnClick, OnClickAsync } from "./OnClick.js"
+export type { ScrollAction, ScrollOptions } from "./OnScroll.js"
+export { OnScroll } from "./OnScroll.js"
+export type { WheelAction, WheelOptions } from "./OnWheel.js"
+export { OnWheel } from "./OnWheel.js"

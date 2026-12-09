@@ -39,7 +39,8 @@ export class WheelSensor extends BasePointerSensor {
           element.addEventListener("wheel", this._onWheel, { capture: true, passive: true })
         }
         else {
-          element.removeEventListener("wheel", this._onWheel, { capture: true, passive: true })
+          // removeEventListener matches by capture only; passive is add-only.
+          element.removeEventListener("wheel", this._onWheel, { capture: true })
         }
       }, e => { /* nop */ })
     })
@@ -76,8 +77,14 @@ export class WheelSensor extends BasePointerSensor {
     this.preventDefault = false
     this.stopPropagation = false
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    this.target = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["wheel"]).data?.wheel
+    // Cheap path: skip elementsFromPoint when no publisher on the path has a wheel payload.
+    if (pathHasWheelPayload(targetPath)) {
+      const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
+      this.target = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["wheel"]).data?.wheel
+    }
+    else {
+      this.target = undefined
+    }
     this.modifiers = extractModifierKeys(e)
     this.positionX = e.clientX
     this.positionY = e.clientY
@@ -85,4 +92,14 @@ export class WheelSensor extends BasePointerSensor {
     this.deltaY = e.deltaY
     this.revision++
   }
+}
+
+function pathHasWheelPayload(targetPath: unknown[]): boolean {
+  for (const candidate of targetPath) {
+    const data = (candidate as Record<symbol, { wheel?: unknown } | undefined>)[SymDataForSensor]
+    if (data?.wheel !== undefined) {
+      return true
+    }
+  }
+  return false
 }
