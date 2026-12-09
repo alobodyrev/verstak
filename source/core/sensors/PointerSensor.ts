@@ -9,6 +9,7 @@ import { options, signal, transaction, reaction, Reentrance, Transaction, Loggin
 import { extractPointerButton, isPointerButtonDown, PointerButton, BasePointerSensor } from "./BasePointerSensor.js"
 import { findTargetElementData, pathHasSensorPayload, resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
+import { DRAGGING_THRESHOLD_PX, exceedsDraggingThreshold } from "./PointerDnD.js"
 import { WindowSensor } from "./WindowSensor.js"
 
 export class PointerSensor extends BasePointerSensor {
@@ -44,13 +45,16 @@ export class PointerSensor extends BasePointerSensor {
   immediateModifiers: KeyboardModifiers
   @signal(false) private _isListening: boolean
   @signal(false) private _isMoveListening: boolean
+  @signal(false) private _capturedPointerId: number | undefined
+  /** When true, ignore `lostpointercapture` caused by our own `releasePointerCapture`. */
+  @signal(false) private _ignoreLostPointerCapture: boolean
   @signal(false) private readonly _onPointerDown: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerUp: (e: PointerEvent) => void
   @signal(false) private readonly _onLostPointerCapture: (e: PointerEvent) => void
   @signal(false) private readonly _onKeyDown: (e: KeyboardEvent) => void
 
-  static readonly DraggingThreshold = 4
+  static readonly DraggingThreshold = DRAGGING_THRESHOLD_PX
 
   constructor(element: HTMLElement | SVGElement, windowSensor: WindowSensor) {
     super(element, windowSensor)
@@ -86,6 +90,8 @@ export class PointerSensor extends BasePointerSensor {
     this.immediateModifiers = KeyboardModifiers.none
     this._isListening = false
     this._isMoveListening = false
+    this._capturedPointerId = undefined
+    this._ignoreLostPointerCapture = false
     this._onPointerDown = this.onPointerDown.bind(this)
     this._onPointerMove = this.onPointerMove.bind(this)
     this._onPointerUp = this.onPointerUp.bind(this)
@@ -118,6 +124,7 @@ export class PointerSensor extends BasePointerSensor {
         }
         else {
           this.detachPointerMove()
+          this.releaseCapturedPointer()
           element.removeEventListener("pointerdown", this._onPointerDown, { capture: true })
           element.removeEventListener("pointerup", this._onPointerUp, { capture: true })
           element.removeEventListener("lostpointercapture", this._onLostPointerCapture, { capture: true })
@@ -128,8 +135,8 @@ export class PointerSensor extends BasePointerSensor {
   }
 
   protected onPointerDown(e: PointerEvent): void {
-    // console.log(`pointer down -> ${(e.target as HTMLElement).id}`)
-    this.sourceElement?.setPointerCapture(e.pointerId)
+    // Capture only after drag threshold (startDragging) so a pending press
+    // does not retarget pointerup away from the hit target (preserves click).
     const button = extractPointerButton(e)
     if (!this.dragStarted && this.clickable === undefined &&
       (button === PointerButton.left || button === PointerButton.right)) {
@@ -144,8 +151,7 @@ export class PointerSensor extends BasePointerSensor {
     this.moveOver(e)
     if (isPointerButtonDown(this.pointerButton, e.buttons)) {
       if (this.tryingDragging) {
-        if (Math.abs(e.clientX - this.startX) > PointerSensor.DraggingThreshold ||
-          Math.abs(e.clientY - this.startY) > PointerSensor.DraggingThreshold) {
+        if (exceedsDraggingThreshold(this.startX, this.startY, e.clientX, e.clientY)) {
           this.startDragging(e)
         }
       }
@@ -161,14 +167,14 @@ export class PointerSensor extends BasePointerSensor {
         this.cancelDragging()
         this.reset()
       }
-      else if (this.clickable) {
+      else if (this.clickable || this.tryingDragging) {
         this.reset()
       }
     }
   }
 
   protected onPointerUp(e: PointerEvent): void {
-    this.sourceElement?.releasePointerCapture(e.pointerId)
+    // Finish gesture before release/reset so sync `lostpointercapture` cannot cancel a drop.
     if (this.draggingOver) {
       this.drop(e)
       this.finishDragging()
@@ -183,14 +189,17 @@ export class PointerSensor extends BasePointerSensor {
   }
 
   protected onLostPointerCapture(e: PointerEvent): void {
-    if (this.dragStarted || this.clickable) {
+    if (this._ignoreLostPointerCapture) {
+      return
+    }
+    if (this.dragStarted || this.clickable || this.tryingDragging) {
       this.cancelDragging()
       this.reset()
     }
   }
 
   protected onKeyDown(e: KeyboardEvent): void {
-    if (e.key === "Escape" && (this.dragStarted || this.clickable)) {
+    if (e.key === "Escape" && (this.dragStarted || this.clickable || this.tryingDragging)) {
       this.cancelDragging()
       this.reset()
     }
@@ -267,6 +276,7 @@ export class PointerSensor extends BasePointerSensor {
 
   @transaction @options({ logging: LoggingLevel.Off })
   protected startDragging(e: PointerEvent): void {
+    this.capturePointer(e.pointerId)
     this.updateDragTarget(e)
     this.clickable = undefined
     this.dragStarted = true
@@ -312,6 +322,7 @@ export class PointerSensor extends BasePointerSensor {
   @transaction @options({ logging: LoggingLevel.Off })
   protected reset(): void {
     this.detachPointerMove()
+    this.releaseCapturedPointer()
     this.pointerButton = PointerButton.none
     this.clickable = undefined
     this.clicking = undefined
@@ -361,6 +372,31 @@ export class PointerSensor extends BasePointerSensor {
     const element = this.sourceElement as HTMLElement
     element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
     this._isMoveListening = false
+  }
+
+  private capturePointer(pointerId: number): void {
+    this.sourceElement?.setPointerCapture(pointerId)
+    this._capturedPointerId = pointerId
+  }
+
+  private releaseCapturedPointer(): void {
+    const pointerId = this._capturedPointerId
+    if (pointerId === undefined) {
+      return
+    }
+    this._capturedPointerId = undefined
+    const element = this.sourceElement
+    if (element === undefined || !element.hasPointerCapture?.(pointerId)) {
+      return
+    }
+    // `releasePointerCapture` may dispatch `lostpointercapture` synchronously.
+    this._ignoreLostPointerCapture = true
+    try {
+      element.releasePointerCapture(pointerId)
+    }
+    finally {
+      this._ignoreLostPointerCapture = false
+    }
   }
 
   protected updateClicking(e: PointerEvent): boolean {

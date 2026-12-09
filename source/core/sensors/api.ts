@@ -7,6 +7,7 @@
 
 export * from "./Sensor.js"
 export * from "./PointerSensor.js"
+export * from "./PointerDnD.js"
 export * from "./BasePointerSensor.js"
 export * from "./FocusSensor.js"
 export * from "./ButtonSensor.js"
