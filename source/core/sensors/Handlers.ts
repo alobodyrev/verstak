@@ -5,51 +5,10 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { ToggleRef, runNonReactive } from "reactronic"
+import { runNonReactive } from "reactronic"
 import { Fragment } from "../elements/api.js"
 import { FocusModel } from "./FocusSensor.js"
 import { ResizedElement } from "./ResizeSensor.js"
-import { PointerSensor } from "./PointerSensor.js"
-
-export function OnClick(target: Element, action: ((pointer: PointerSensor) => void) | ToggleRef | undefined, key?: string): void {
-  if (action !== undefined) {
-    Fragment({
-      key,
-      signalArgs: { target/* , action */ },
-      setup() {
-        const pointer = target.sensors.pointer
-        if (target.dataForSensor.click !== undefined && pointer.clicked === target.dataForSensor.click || target.dataForSensor.click === undefined && pointer.clicked) {
-          if (action instanceof Function) {
-            runNonReactive(() => action(pointer))
-          }
-          else if (action instanceof ToggleRef) {
-            runNonReactive(() => action.toggle())
-          }
-        }
-      },
-    })
-  }
-}
-
-export function OnClickAsync(target: HTMLElement, action: ((pointer: PointerSensor) => Promise<void>) | ToggleRef | undefined, key?: string): void {
-  if (action !== undefined) {
-    Fragment({
-      key,
-      signalArgs: { target/* , action */ },
-      async setupTask() {
-        const pointer = target.sensors.pointer
-        if (target.dataForSensor.click !== undefined && pointer.clicked === target.dataForSensor.click || target.dataForSensor.click === undefined && pointer.clicked) {
-          if (action instanceof Function) {
-            await runNonReactive(() => action(pointer))
-          }
-          else if (action instanceof ToggleRef) {
-            runNonReactive(() => action.toggle())
-          }
-        }
-      },
-    })
-  }
-}
 
 export function OnResize(target: HTMLElement, action: ((element: ResizedElement) => void) | undefined, key?: string): void {
   if (action) {

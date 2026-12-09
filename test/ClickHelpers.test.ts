@@ -10,7 +10,7 @@ import {
   isAllowedClickEvent,
   wantsAuxiliaryClickListener,
   wantsPrimaryClickListener,
-} from "../source/dom-listeners/core/handlers/clickHelpers.js"
+} from "../source/core/dom-handlers/clickHelpers.js"
 
 test("wantsPrimaryClickListener", t => {
   t.true(wantsPrimaryClickListener("left"))

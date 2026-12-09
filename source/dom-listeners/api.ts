@@ -5,16 +5,23 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
+/**
+ * Compatibility re-export of DOM click/scroll/wheel handlers and Button/Toggle/Input.
+ * Canonical implementations live in the main `verstak` package
+ * (`core/dom-handlers`, `components`). Prefer
+ * `import { OnClick, Button, … } from "verstak"` for new code.
+ */
+
 export type {
   ClickButtonFilter, ClickAction, ClickActionAsync, ClickOptions,
   ScrollAction, ScrollOptions,
   WheelAction, WheelOptions,
-} from "./core/handlers/api.js"
-export { OnClick, OnClickAsync, OnScroll, OnWheel } from "./core/handlers/api.js"
+} from "../core/dom-handlers/api.js"
+export { OnClick, OnClickAsync, OnScroll, OnWheel } from "../core/dom-handlers/api.js"
 
-export type { ButtonModel, ToggleModel, InputModel } from "./components/api.js"
+export type { ButtonModel, ToggleModel, InputModel } from "../components/api.js"
 export {
   Button, ButtonModelBase, composeButtonModel,
   Toggle, composeToggleModel,
   Input, composeInputModel,
-} from "./components/api.js"
+} from "../components/api.js"

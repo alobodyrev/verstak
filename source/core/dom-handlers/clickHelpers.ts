@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { DataForSensor, SymDataForSensor } from "../../../core/sensors/DataForSensor.js"
+import { DataForSensor, SymDataForSensor } from "../sensors/DataForSensor.js"
 
 /** Which pointer buttons invoke the click action. Default for OnClick is `"left"`. */
 export type ClickButtonFilter = "left" | "right" | "both"

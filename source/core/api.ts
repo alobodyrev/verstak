@@ -14,6 +14,7 @@ export * from "./Sizes.js"
 export * from "./SplitViewMath.js"
 export * from "./elements/api.js"
 export * from "./sensors/api.js"
+export * from "./dom-handlers/api.js"
 export * from "./HtmlApiExt.js"
 
 import "./HtmlApiExt.js"

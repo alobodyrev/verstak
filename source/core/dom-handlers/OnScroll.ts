@@ -6,8 +6,8 @@
 // automatically licensed under the license referred above.
 
 import { ReactiveTreeNode, Transaction } from "reactronic"
-import { El } from "../../../core/El.js"
-import { Fragment } from "../../../core/elements/Fragment.js"
+import { El } from "../El.js"
+import { Fragment } from "../elements/Fragment.js"
 
 /** Optional arguments for {@link OnScroll}. */
 export type ScrollOptions = {
