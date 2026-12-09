@@ -22,7 +22,6 @@ export class HoverSensor extends BasePointerSensor {
   @signal(false) private _isListening: boolean
   @signal(false) private readonly _onPointerEnter: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerOver: (e: PointerEvent) => void
-  @signal(false) private readonly _onPointerMove: (e: PointerEvent) => void
   @signal(false) private readonly _onPointerLeave: (e: PointerEvent) => void
 
   constructor(element: HTMLElement | SVGElement) {
@@ -32,7 +31,6 @@ export class HoverSensor extends BasePointerSensor {
     this._isListening = false
     this._onPointerEnter = this.onPointerEnter.bind(this)
     this._onPointerOver = this.onPointerOver.bind(this)
-    this._onPointerMove = this.onPointerMove.bind(this)
     this._onPointerLeave = this.onPointerLeave.bind(this)
   }
 
@@ -48,13 +46,11 @@ export class HoverSensor extends BasePointerSensor {
         if (enabled) {
           element.addEventListener("pointerenter", this._onPointerEnter)
           element.addEventListener("pointerover", this._onPointerOver, { capture: true })
-          element.addEventListener("pointermove", this._onPointerMove, { capture: true })
           element.addEventListener("pointerleave", this._onPointerLeave)
         }
         else {
           element.removeEventListener("pointerenter", this._onPointerEnter)
           element.removeEventListener("pointerover", this._onPointerOver, { capture: true })
-          element.removeEventListener("pointermove", this._onPointerMove, { capture: true })
           element.removeEventListener("pointerleave", this._onPointerLeave)
         }
       }, e => { /* nop */ })
@@ -67,10 +63,6 @@ export class HoverSensor extends BasePointerSensor {
 
   protected onPointerOver(e: PointerEvent): void {
     this.doPointerOver(e)
-  }
-
-  protected onPointerMove(e: PointerEvent): void {
-    this.doPointerMove(e)
   }
 
   protected onPointerLeave(e: PointerEvent): void {
@@ -92,16 +84,6 @@ export class HoverSensor extends BasePointerSensor {
     const targetPath = e.composedPath()
     const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
     this.target = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["hover"]).data?.hover
-    this.modifiers = extractModifierKeys(e)
-    this.positionX = e.clientX
-    this.positionY = e.clientY
-    this.revision++
-  }
-
-  @transaction @options({ logging: LoggingLevel.Off })
-  protected doPointerMove(e: PointerEvent): void {
-    this.preventDefault = false
-    this.stopPropagation = false
     this.modifiers = extractModifierKeys(e)
     this.positionX = e.clientX
     this.positionY = e.clientY
