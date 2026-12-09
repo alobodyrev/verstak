@@ -7,7 +7,12 @@
 
 import { options, signal, transaction, LoggingLevel, ToggleRef, Transaction } from "reactronic"
 import { objectHasMember } from "../ElUtils.js"
-import { grabElementDataList, SymDataForSensor } from "./DataForSensor.js"
+import {
+  EmptyDataArray,
+  grabElementDataList,
+  pathHasSensorPayload,
+  SymDataForSensor,
+} from "./DataForSensor.js"
 import { HtmlElementSensor } from "./HtmlElementSensor.js"
 import { WindowSensor } from "./WindowSensor.js"
 
@@ -118,15 +123,15 @@ export class FocusSensor extends HtmlElementSensor {
   protected doFocusIn(e: FocusEvent): void {
     // console.log(e)
     const path = e.composedPath()
-    // Focus
-    const { dataList: focusDataList, activeData: focusActiveData, window } = grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, false, e => document.activeElement === e)
+    // Focus (+ window): always walk — window may exist without focus payload
+    const { dataList: focusDataList, activeData: focusActiveData, window } = grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, false, el => document.activeElement === el)
     this.elementDataList = focusDataList
     // console.log("[info]: active data =", focusActiveData)
     this.setActiveData(focusActiveData)
     this.windowSensor?.setActiveWindow(window)
-    // Context
-    const { dataList: contextDataList } = grabElementDataList(path, SymDataForSensor, "context", this.contextElementDataList, true)
-    this.contextElementDataList = toggleContextRefs(this, this.contextElementDataList, contextDataList)
+    // Context: skip grab when path has no context publishers (same empty-list result)
+    this.contextElementDataList = toggleContextRefs(
+      this, this.contextElementDataList, grabContextDataList(path, this.contextElementDataList))
     this.reset()
   }
 
@@ -137,8 +142,10 @@ export class FocusSensor extends HtmlElementSensor {
     if (isLosingFocus) {
       // console.log("[info]: browser is losing focus")
       const path = e.composedPath()
-      // Focus
-      const { dataList } = grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, true)
+      // Focus: skip grab when no focus publishers on path
+      const { dataList } = pathHasSensorPayload(path, ["focus"])
+        ? grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, true)
+        : { dataList: EmptyDataArray as unknown[] }
       this.elementDataList = dataList
       const filteredElementDataList = dataList.filter(x => x !== this.activeData /* && x !== this.oldActiveData */)
       // console.log(filteredElementDataList)
@@ -176,16 +183,18 @@ export class FocusSensor extends HtmlElementSensor {
       path.find(el => el !== document.body && el.tabIndex >= 0) !== undefined
     if (path.length > 0 && !isClickInsideTabIndexedElement) {
       // console.log("[info]: a path does not contain any editable elements")
-      // Focus
-      const { dataList } = grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, true)
+      // Focus: skip grab when no focus publishers on path
+      const dataList = pathHasSensorPayload(path, ["focus"])
+        ? grabElementDataList(path, SymDataForSensor, "focus", this.elementDataList, true).dataList
+        : EmptyDataArray as unknown[]
       this.elementDataList = dataList
       if (dataList.length > 0) {
         this.trySetEditMode(dataList[0], "└─")
         e.preventDefault()
       }
-      // Context
-      const { dataList: contextDataList } = grabElementDataList(path, SymDataForSensor, "context", this.contextElementDataList, true)
-      this.contextElementDataList = toggleContextRefs(this, this.contextElementDataList, contextDataList)
+      // Context: skip grab when path has no context publishers
+      this.contextElementDataList = toggleContextRefs(
+        this, this.contextElementDataList, grabContextDataList(path, this.contextElementDataList))
       this.reset()
     }
     else {
@@ -199,6 +208,17 @@ export class FocusSensor extends HtmlElementSensor {
       candidateData.isEditMode = true
     }
   }
+}
+
+/**
+ * Collect context payloads from the event path, or return an empty list when
+ * no context publisher is present (same outcome as a full grab over a cold path).
+ */
+function grabContextDataList(path: unknown[], existing: unknown[]): unknown[] {
+  if (!pathHasSensorPayload(path, ["context"])) {
+    return EmptyDataArray
+  }
+  return grabElementDataList(path, SymDataForSensor, "context", existing, true).dataList
 }
 
 function toggleContextRefs(focusSensor: FocusSensor, existing: unknown[], updated: unknown[]): unknown[] {
