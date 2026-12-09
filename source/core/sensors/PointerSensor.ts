@@ -7,7 +7,10 @@
 
 import { options, signal, transaction, reaction, Reentrance, Transaction, LoggingLevel } from "reactronic"
 import { extractPointerButton, isPointerButtonDown, PointerButton, BasePointerSensor } from "./BasePointerSensor.js"
-import { findTargetElementData, pathHasSensorPayload, resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
+import {
+  findTargetElementAndData, findTargetElementData, pathHasSensorPayload,
+  resolveTargetElementData, SymDataForSensor,
+} from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { DRAGGING_THRESHOLD_PX, exceedsDraggingThreshold } from "./PointerDnD.js"
 import { WindowSensor } from "./WindowSensor.js"
@@ -135,8 +138,10 @@ export class PointerSensor extends BasePointerSensor {
   }
 
   protected onPointerDown(e: PointerEvent): void {
-    // Capture only after drag threshold (startDragging) so a pending press
-    // does not retarget pointerup away from the hit target (preserves click).
+    // Capture is usually deferred until startDragging so a sensor on an
+    // ancestor does not retarget pointerup away from a nested click target.
+    // When the sensor host itself is the drag handle, tryClickingOrDragging
+    // captures earlier (thin hit targets still receive move after leave).
     const button = extractPointerButton(e)
     if (!this.dragStarted && this.clickable === undefined &&
       (button === PointerButton.left || button === PointerButton.right)) {
@@ -248,6 +253,18 @@ export class PointerSensor extends BasePointerSensor {
       this.dragTarget = undefined
       this.dragTargetWindow = undefined
       this.previousDragTarget = undefined
+      // If this sensor's host published `draggable`, capture now so pending
+      // move/up survive leaving a small hit target. If `draggable` lives on a
+      // descendant while the sensor is on an ancestor, keep capture deferred
+      // until startDragging so nested click targets still receive pointerup.
+      // `dragStarted` still requires exceeding DraggingThreshold either way.
+      if (draggable !== undefined) {
+        const handle = findTargetElementAndData(
+          targetPath, underPointer, SymDataForSensor, ["draggable"]).element
+        if (handle !== undefined && handle === this.sourceElement) {
+          this.capturePointer(e.pointerId)
+        }
+      }
     }
     // Window from path (may be undefined) even when no press/drag starts.
     Transaction.isolate(() => {

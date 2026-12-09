@@ -76,8 +76,20 @@ export function resolveTargetElementData(
 export function findTargetElementData(targetPath: any[], underPointer: any[], sym: symbol,
   anyOfPayloadKeys: Array<keyof DataForSensor>,
   ignoreWindow: boolean = false): { data?: DataForSensor, window: unknown } {
-  //
+  const { data, window } = findTargetElementAndData(
+    targetPath, underPointer, sym, anyOfPayloadKeys, ignoreWindow)
+  return { data, window }
+}
+
+/**
+ * Same resolve as `findTargetElementData`, plus the DOM node that published
+ * the first matching payload key.
+ */
+export function findTargetElementAndData(targetPath: any[], underPointer: any[], sym: symbol,
+  anyOfPayloadKeys: Array<keyof DataForSensor>,
+  ignoreWindow: boolean = false): { data?: DataForSensor, element?: Element, window: unknown } {
   let result: DataForSensor | undefined = undefined
+  let element: Element | undefined = undefined
   let i = 0
   let window: unknown = undefined
   while (i < targetPath.length) {
@@ -95,6 +107,9 @@ export function findTargetElementData(targetPath: any[], underPointer: any[], sy
           const payload = candidateData[payloadKey]
           if (payload !== undefined && underPointer.includes(candidate)) {
             result = candidateData
+            if (candidate instanceof Element) {
+              element = candidate
+            }
             break
           }
         }
@@ -102,7 +117,7 @@ export function findTargetElementData(targetPath: any[], underPointer: any[], sy
     }
     i++
   }
-  return { data: result, window }
+  return { data: result, element, window }
 }
 
 export function grabElementDataList(targetPath: any[], sym: symbol,
