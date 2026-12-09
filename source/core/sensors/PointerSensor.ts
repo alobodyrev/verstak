@@ -7,7 +7,7 @@
 
 import { options, signal, transaction, reaction, Reentrance, Transaction, LoggingLevel } from "reactronic"
 import { extractPointerButton, isPointerButtonDown, PointerButton, BasePointerSensor } from "./BasePointerSensor.js"
-import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
+import { findTargetElementData, pathHasSensorPayload, resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { WindowSensor } from "./WindowSensor.js"
 
@@ -207,9 +207,21 @@ export class PointerSensor extends BasePointerSensor {
     this.preventDefault = false
     this.stopPropagation = false
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["click", "draggable"])
-    const clickable = data?.click ?? this._getDefaultDataForSensor(e)
+    const pressKeys: Array<"click" | "draggable"> = ["click", "draggable"]
+    let data: ReturnType<typeof findTargetElementData>["data"]
+    let window: unknown
+    let underPointer: any[]
+    if (pathHasSensorPayload(targetPath, pressKeys)) {
+      underPointer = document.elementsFromPoint(e.clientX, e.clientY)
+      ;({ data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, pressKeys))
+    }
+    else {
+      underPointer = []
+      ;({ window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, pressKeys))
+      data = undefined
+    }
+    // Only an explicit click/draggable publisher starts a press — not the sensor host.
+    const clickable = data?.click
     const draggable = data?.draggable
     if (clickable || draggable) {
       this.clickable = clickable
@@ -227,10 +239,11 @@ export class PointerSensor extends BasePointerSensor {
       this.dragTarget = undefined
       this.dragTargetWindow = undefined
       this.previousDragTarget = undefined
-      Transaction.isolate(() => {
-        this.windowSensor?.setActiveWindow(window, "pointer")
-      })
     }
+    // Window from path (may be undefined) even when no press/drag starts.
+    Transaction.isolate(() => {
+      this.windowSensor?.setActiveWindow(window, "pointer")
+    })
     this.revision++
   }
 
@@ -352,9 +365,8 @@ export class PointerSensor extends BasePointerSensor {
 
   protected updateClicking(e: PointerEvent): boolean {
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    let clickable = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["click"]).data?.click
-    clickable = clickable ?? this._getDefaultDataForSensor(e)
+    const clickable = resolveTargetElementData(
+      targetPath, e.clientX, e.clientY, SymDataForSensor, ["click"]).data?.click
     const isSameClickable = this.clickable === clickable
     if (isSameClickable)
       this.clicking = clickable
@@ -364,14 +376,12 @@ export class PointerSensor extends BasePointerSensor {
     return isSameClickable
   }
 
-  private _getDefaultDataForSensor(e: PointerEvent): EventTarget | undefined {
-    return e.currentTarget === this.sourceElement ? e.currentTarget : undefined
-  }
-
   protected updateDragTarget(e: PointerEvent): void {
+    // Under pointer capture the event path retargets to the capturer; geometric
+    // retarget still needs elementsFromPoint when a drag publisher is on the path.
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["drag"])
+    const { data, window } = resolveTargetElementData(
+      targetPath, e.clientX, e.clientY, SymDataForSensor, ["drag"])
     const dragTarget = data?.drag
     if (dragTarget !== this.dragTarget) {
       this.previousDragTarget = this.dragTarget

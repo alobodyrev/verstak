@@ -6,7 +6,7 @@
 // automatically licensed under the license referred above.
 
 import { options, signal, transaction, LoggingLevel, Transaction } from "reactronic"
-import { SymDataForSensor, findTargetElementData } from "./DataForSensor.js"
+import { SymDataForSensor, resolveTargetElementData } from "./DataForSensor.js"
 import { BasePointerSensor } from "./BasePointerSensor.js"
 import { KeyboardModifiers, extractModifierKeys } from "./KeyboardSensor.js"
 
@@ -81,9 +81,10 @@ export class HoverSensor extends BasePointerSensor {
   protected doPointerOver(e: PointerEvent): void {
     this.preventDefault = false
     this.stopPropagation = false
-    const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    this.target = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["hover"]).data?.hover
+    // Cheap-path skips elementsFromPoint when no hover publisher is on the path;
+    // otherwise keep path ∩ underPointer so overflow/stacking stay correct.
+    this.target = resolveTargetElementData(
+      e.composedPath(), e.clientX, e.clientY, SymDataForSensor, ["hover"]).data?.hover
     this.modifiers = extractModifierKeys(e)
     this.positionX = e.clientX
     this.positionY = e.clientY

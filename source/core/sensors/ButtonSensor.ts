@@ -7,7 +7,7 @@
 
 import { options, signal, Reentrance, transaction, Transaction, LoggingLevel } from "reactronic"
 import { extractPointerButton, isPointerButtonDown, PointerButton, BasePointerSensor } from "./BasePointerSensor.js"
-import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
+import { resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { WindowSensor } from "./WindowSensor.js"
 
@@ -144,8 +144,8 @@ export class ButtonSensor extends BasePointerSensor {
     this.preventDefault = false
     this.stopPropagation = false
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["button"])
+    const { data, window } = resolveTargetElementData(
+      targetPath, e.clientX, e.clientY, SymDataForSensor, ["button"])
     const originData = data?.button
     if (originData) {
       this.state = ButtonState.pressed

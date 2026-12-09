@@ -6,7 +6,7 @@
 // automatically licensed under the license referred above.
 
 import { options, Reentrance, signal, transaction, LoggingLevel, Transaction } from "reactronic"
-import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
+import { resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { BasePointerSensor } from "./BasePointerSensor.js"
 
@@ -77,14 +77,8 @@ export class WheelSensor extends BasePointerSensor {
     this.preventDefault = false
     this.stopPropagation = false
     const targetPath = e.composedPath()
-    // Cheap path: skip elementsFromPoint when no publisher on the path has a wheel payload.
-    if (pathHasWheelPayload(targetPath)) {
-      const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-      this.target = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["wheel"]).data?.wheel
-    }
-    else {
-      this.target = undefined
-    }
+    this.target = resolveTargetElementData(
+      targetPath, e.clientX, e.clientY, SymDataForSensor, ["wheel"]).data?.wheel
     this.modifiers = extractModifierKeys(e)
     this.positionX = e.clientX
     this.positionY = e.clientY
@@ -92,14 +86,4 @@ export class WheelSensor extends BasePointerSensor {
     this.deltaY = e.deltaY
     this.revision++
   }
-}
-
-function pathHasWheelPayload(targetPath: unknown[]): boolean {
-  for (const candidate of targetPath) {
-    const data = (candidate as Record<symbol, { wheel?: unknown } | undefined>)[SymDataForSensor]
-    if (data?.wheel !== undefined) {
-      return true
-    }
-  }
-  return false
 }

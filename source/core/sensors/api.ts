@@ -18,3 +18,13 @@ export * from "./HtmlDragSensor.js"
 export * from "./HtmlSensors.js"
 export * from "./WindowSensor.js"
 export * from "./Handlers.js"
+export {
+  SymDataForSensor,
+  SymHtmlSensors,
+  EmptyDataArray,
+  pathHasSensorPayload,
+  resolveTargetElementData,
+  findTargetElementData,
+  grabElementDataList,
+} from "./DataForSensor.js"
+export type { DataForSensor } from "./DataForSensor.js"

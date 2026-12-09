@@ -28,6 +28,51 @@ export const SymResizeObserver: unique symbol = Symbol("ResizeObserver")
 
 export const EmptyDataArray: any[] = []
 
+/**
+ * Lightweight path scan for sensor payload keys via SymDataForSensor.
+ * Does not call elementsFromPoint and must not use the .dataForSensor getter
+ * (getter auto-creates empty bags).
+ */
+export function pathHasSensorPayload(
+  targetPath: unknown[],
+  anyOfPayloadKeys: Array<keyof DataForSensor>,
+): boolean {
+  for (const candidate of targetPath) {
+    const data = (candidate as Record<symbol, DataForSensor | undefined>)[SymDataForSensor]
+    if (data === undefined) {
+      continue
+    }
+    for (const payloadKey of anyOfPayloadKeys) {
+      if (data[payloadKey] !== undefined) {
+        return true
+      }
+    }
+  }
+  return false
+}
+
+/**
+ * Resolve publisher data with a cheap-path gate: skip elementsFromPoint when
+ * no matching payload key exists on composedPath. Window is still collected
+ * from the path without a hit-test (underPointer = [] → no payload match).
+ */
+export function resolveTargetElementData(
+  targetPath: any[],
+  clientX: number,
+  clientY: number,
+  sym: symbol,
+  anyOfPayloadKeys: Array<keyof DataForSensor>,
+  ignoreWindow: boolean = false,
+): { data?: DataForSensor, window: unknown, usedElementsFromPoint: boolean } {
+  if (!pathHasSensorPayload(targetPath, anyOfPayloadKeys)) {
+    const { window } = findTargetElementData(targetPath, EmptyDataArray, sym, anyOfPayloadKeys, ignoreWindow)
+    return { data: undefined, window, usedElementsFromPoint: false }
+  }
+  const underPointer = document.elementsFromPoint(clientX, clientY)
+  const { data, window } = findTargetElementData(targetPath, underPointer, sym, anyOfPayloadKeys, ignoreWindow)
+  return { data, window, usedElementsFromPoint: true }
+}
+
 export function findTargetElementData(targetPath: any[], underPointer: any[], sym: symbol,
   anyOfPayloadKeys: Array<keyof DataForSensor>,
   ignoreWindow: boolean = false): { data?: DataForSensor, window: unknown } {

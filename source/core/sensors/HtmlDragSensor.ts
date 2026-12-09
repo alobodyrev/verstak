@@ -6,7 +6,7 @@
 // automatically licensed under the license referred above.
 
 import { options, reaction, transaction, signal, Transaction, LoggingLevel } from "reactronic"
-import { findTargetElementData, SymDataForSensor } from "./DataForSensor.js"
+import { findTargetElementData, pathHasSensorPayload, resolveTargetElementData, SymDataForSensor } from "./DataForSensor.js"
 import { HtmlElementSensor } from "./HtmlElementSensor.js"
 import { extractModifierKeys, KeyboardModifiers } from "./KeyboardSensor.js"
 import { WindowSensor } from "./WindowSensor.js"
@@ -181,10 +181,22 @@ export class HtmlDragSensor extends HtmlElementSensor {
     this.preventDefault = false
     this.stopPropagation = false
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDraggable"])
-    this.draggable = data?.htmlDraggable
-    this.dragSource = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDrag"], true).data?.htmlDrag
+    const startKeys: Array<"htmlDraggable" | "htmlDrag"> = ["htmlDraggable", "htmlDrag"]
+    let window: unknown
+    let underPointer: any[]
+    if (pathHasSensorPayload(targetPath, startKeys)) {
+      underPointer = document.elementsFromPoint(e.clientX, e.clientY)
+      const resolved = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDraggable"])
+      this.draggable = resolved.data?.htmlDraggable
+      window = resolved.window
+      this.dragSource = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDrag"], true).data?.htmlDrag
+    }
+    else {
+      underPointer = []
+      ;({ window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDraggable"]))
+      this.draggable = undefined
+      this.dragSource = undefined
+    }
     this.dragStarted = true
     this.dragFinished = false
     this.startX = e.clientX
@@ -314,8 +326,8 @@ export class HtmlDragSensor extends HtmlElementSensor {
 
   protected updateDragTarget(e: DragEvent): void {
     const targetPath = e.composedPath()
-    const underPointer = document.elementsFromPoint(e.clientX, e.clientY)
-    const { data, window } = findTargetElementData(targetPath, underPointer, SymDataForSensor, ["htmlDrag"])
+    const { data, window } = resolveTargetElementData(
+      targetPath, e.clientX, e.clientY, SymDataForSensor, ["htmlDrag"])
     const dragTarget = data?.htmlDrag
     if (dragTarget !== this.dragTarget) {
       this.previousDragTarget = this.dragTarget
