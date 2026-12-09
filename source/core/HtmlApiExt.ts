@@ -18,7 +18,8 @@ declare global {
 
 const ElementType = Element ?? global.Element
 
-if (ElementType !== undefined) {
+if (ElementType !== undefined &&
+  Object.getOwnPropertyDescriptor(ElementType.prototype, "sensors") === undefined) {
   Object.defineProperty(ElementType.prototype, "sensors", {
     configurable: false, enumerable: false,
     get(): HtmlSensors {

@@ -1,8 +1,12 @@
 export default {
   verbose: true,
+  // DOM sensor suites share window/document; parallel workers race on listeners.
+  serial: true,
   extensions: ['ts'],
   nodeArguments: [
     '--import=tsimp',
+    '--import=./test/register-dom.mjs',
+    '--import=./test/register-verstak-alias.mjs',
     '--no-warnings'
   ],
   files: ['test/**/*.test.ts'],
