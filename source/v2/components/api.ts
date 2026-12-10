@@ -7,7 +7,12 @@
 
 export * from "./Button.v.js"
 export * from "./Checkbox.v.js"
-export * from "./Input.v.js"
+export {
+  Input,
+  InputModelBase,
+  composeInputModel,
+} from "./Input.v.js"
+export type { InputModel } from "./Input.v.js"
 export {
   Toggle,
   ToggleModelBase,

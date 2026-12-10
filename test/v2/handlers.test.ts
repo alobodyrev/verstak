@@ -15,6 +15,8 @@ import {
 } from "reactronic"
 import {
   OnClick,
+  OnKeyDown,
+  OnKeyUp,
   OnScroll,
   OnWheel,
 } from "verstak/v2"
@@ -31,7 +33,7 @@ import {
   mountOn,
   spyFn,
   spyMethod,
-  useV2Sensors
+  useV2Sensors,
 } from "../helpers/harness.js"
 import { trackElement } from "../helpers/listeners.js"
 import type { ElementListenerTrack } from "../helpers/listeners.js"
@@ -100,6 +102,149 @@ test.afterEach.always(() => {
 
 test.beforeEach(() => {
   ensurePointerCaptureStubs()
+})
+
+test("handlers: OnKeyDown attaches one keydown listener, invokes action, detaches on finalization", async t => {
+  let keys = 0
+  let target: HTMLElement | undefined
+  let track: ElementListenerTrack | undefined
+  mountedHost = document.createElement("div")
+  const mounted = mountOn(mountedHost, () => {
+    Div({
+      key: "keydown-host",
+      mode: Mode.autonomous,
+      body() {
+        target = this.native
+        track = rememberTrack(trackElement(target))
+        OnKeyDown(() => {
+          keys++
+        }, { key: "kd", nativeTarget: target })
+      },
+    })
+  })
+  mountedRoot = mounted
+  await flush()
+
+  t.is(track!.active("keydown"), 1)
+  t.truthy(target)
+  target!.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }))
+  t.is(keys, 1)
+
+  destroyRoot(mounted)
+  mountedRoot = undefined
+  await flush()
+  t.is(track!.active("keydown"), 0)
+})
+
+test("handlers: OnKeyUp attaches one keyup listener, invokes action, detaches on finalization", async t => {
+  let keys = 0
+  let target: HTMLElement | undefined
+  let track: ElementListenerTrack | undefined
+  mountedHost = document.createElement("div")
+  const mounted = mountOn(mountedHost, () => {
+    Div({
+      key: "keyup-host",
+      mode: Mode.autonomous,
+      body() {
+        target = this.native
+        track = rememberTrack(trackElement(target))
+        OnKeyUp(() => {
+          keys++
+        }, { key: "ku", nativeTarget: target })
+      },
+    })
+  })
+  mountedRoot = mounted
+  await flush()
+
+  t.is(track!.active("keyup"), 1)
+  target!.dispatchEvent(new KeyboardEvent("keyup", { key: "a" }))
+  t.is(keys, 1)
+
+  destroyRoot(mounted)
+  mountedRoot = undefined
+  await flush()
+  t.is(track!.active("keyup"), 0)
+})
+
+test("handlers: OnKeyDown refreshes action on setup without reattaching listener", async t => {
+  const knobs = Transaction.run(null, () => new HandlerKnobs())
+  let lastLabel = ""
+  let target: HTMLElement | undefined
+  let track: ElementListenerTrack | undefined
+  let divNode!: ReactiveTreeNode<El<HTMLDivElement>>
+  mountedHost = document.createElement("div")
+  mountedRoot = mountOn(mountedHost, () => {
+    divNode = Div({
+      key: "keydown-action-refresh",
+      mode: Mode.autonomous,
+      signalArgs: knobs.label,
+      body() {
+        target = this.native
+        if (track === undefined) {
+          track = rememberTrack(trackElement(target))
+        }
+        const label = knobs.label
+        OnKeyDown(() => {
+          lastLabel = label
+        }, { key: "kd", nativeTarget: target })
+      },
+    })
+  })
+  await flush()
+  t.is(track!.active("keydown"), 1)
+
+  target!.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }))
+  t.is(lastLabel, "a")
+
+  await Transaction.run(null, () => {
+    knobs.label = "b"
+  })
+  relaunch(divNode, knobs.label)
+  await flush()
+
+  t.is(track!.active("keydown"), 1)
+  target!.dispatchEvent(new KeyboardEvent("keydown", { key: "a" }))
+  t.is(lastLabel, "b")
+})
+
+test("handlers: OnKeyDown moves listener when nativeTarget changes", async t => {
+  const knobs = Transaction.run(null, () => new HandlerKnobs())
+  const hostA = rememberEl(document.createElement("div"))
+  const hostB = rememberEl(document.createElement("div"))
+  const trackA = rememberTrack(trackElement(hostA))
+  const trackB = rememberTrack(trackElement(hostB))
+  await Transaction.run(null, () => {
+    knobs.host = hostA
+  })
+
+  let divNode!: ReactiveTreeNode<El<HTMLDivElement>>
+  mountedHost = document.createElement("div")
+  mountedRoot = mountOn(mountedHost, () => {
+    divNode = Div({
+      key: "keydown-native-move",
+      mode: Mode.autonomous,
+      signalArgs: knobs.host,
+      body() {
+        OnKeyDown(() => { /* nop */ }, {
+          key: "kd",
+          nativeTarget: knobs.host,
+        })
+      },
+    })
+  })
+  await flush()
+  t.is(trackA.active("keydown"), 1)
+  t.is(trackB.active("keydown"), 0)
+
+  await Transaction.run(null, () => {
+    knobs.host = hostB
+  })
+  relaunch(divNode, knobs.host)
+  await flush()
+
+  t.is(trackA.active("keydown"), 0)
+  t.is(trackB.active("keydown"), 1)
 })
 
 test("handlers: OnScroll attaches one scroll listener, invokes action, detaches on finalization", async t => {
