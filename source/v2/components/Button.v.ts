@@ -5,18 +5,19 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, derivative } from "reactronic"
+import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, derivative, transaction } from "reactronic"
 import { El } from "../../core/El.js"
 import { Block } from "../../core/Elements.js"
-import { OnClick } from "../dom-handlers/OnClick.js"
+import { Span } from "../../html/HtmlElements.js"
 import { Icon } from "../../components/Icon.v.js"
-import { Theme } from "../../components/Theme.js"
+import { Theme } from "./Theme.js"
+import { HostClick } from "./HostClick.js"
 
 /**
  * View model of {@link Button}.
  *
  * - `icon` / `label` — optional; omitted means no icon or caption in the default UI.
- * - `action` — optional; runs after each click in addition to updating {@link clicked}.
+ * - `action` — optional; runs after each click, once {@link clicked} has been bumped.
  * - `clicked` — observable; each click bumps an internal counter so subscribers re-run.
  */
 export type ButtonModel = {
@@ -27,8 +28,9 @@ export type ButtonModel = {
 }
 
 /**
- * Default {@link ButtonModel} implementation used when the node has no model yet.
- * Prefer {@link composeButtonModel} or subclass this type when you need `clicked`.
+ * Default {@link ButtonModel}. Subclass it when a button needs extra click behavior.
+ *
+ * {@link click} is what the view calls: {@link notifyClicked}, then {@link action}.
  */
 export class ButtonModelBase extends RxObject implements ButtonModel {
   icon: string | undefined
@@ -49,8 +51,19 @@ export class ButtonModelBase extends RxObject implements ButtonModel {
   }
 
   /** Bumps the click counter so readers of {@link clicked} invalidate. */
+  @transaction
   notifyClicked(): void {
     this._clickCounter++
+  }
+
+  /**
+   * Primary click: publish {@link clicked}, then run {@link action}.
+   * An override should call `super.click()` and should not add its own `@transaction`.
+   */
+  @transaction
+  click(): void {
+    this.notifyClicked()
+    this.action?.()
   }
 }
 
@@ -62,16 +75,13 @@ export function composeButtonModel(
 }
 
 /**
- * Button with a native DOM click (no PointerSensor).
+ * Button with a native primary click (no PointerSensor, no right-click).
  *
- * Uses DOM {@link OnClick}. On each left-click the basis updates
- * {@link ButtonModel.clicked} (when the model is a {@link ButtonModelBase})
- * and then calls `action?.()`.
- *
+ * The click handler only calls {@link ButtonModelBase.click}.
  * Extend via the usual verstak basis chain. Call `base()` from `body` to keep
- * the default UI and click.
+ * the default UI and click. Custom models should extend {@link ButtonModelBase}.
  */
-export function Button<M extends ButtonModel = ButtonModel>(
+export function Button<M extends ButtonModelBase = ButtonModelBase>(
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
 ): ReactiveTreeNode<El<HTMLElement, M>> {
   return Block<M>(derivative(declaration, {
@@ -81,10 +91,11 @@ export function Button<M extends ButtonModel = ButtonModel>(
     },
     body() {
       const m = this.model
-      const theme = Theme.current.button
+      const theme = Theme.button
       this.useStylingPreset(theme.main)
       if (m.icon) {
         Icon(m.icon, {
+          key: "icon",
           body(el, base) {
             base()
             this.useStylingPreset(theme.icon)
@@ -92,22 +103,18 @@ export function Button<M extends ButtonModel = ButtonModel>(
         })
       }
       if (m.label) {
-        Block({
-          body(el, base) {
-            base()
+        Span({
+          key: "label",
+          body() {
             this.textIsFormatted = false
             this.text = m.label
             this.useStylingPreset(theme.label)
           },
         })
       }
-      OnClick(() => {
-        const model = this.model
-        if (model instanceof ButtonModelBase) {
-          model.notifyClicked()
-        }
-        model.action?.()
-      }, { key: "OnClick" })
+      HostClick(this.native, () => {
+        this.model.click()
+      })
     },
   }))
 }

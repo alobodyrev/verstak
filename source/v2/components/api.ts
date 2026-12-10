@@ -6,5 +6,11 @@
 // automatically licensed under the license referred above.
 
 export * from "./Button.v.js"
+export * from "./Checkbox.v.js"
 export * from "./Input.v.js"
-export * from "./Toggle.v.js"
+export {
+  Toggle,
+  ToggleModelBase,
+  composeToggleModel,
+} from "./Toggle.v.js"
+export type { ToggleModel } from "./Toggle.v.js"

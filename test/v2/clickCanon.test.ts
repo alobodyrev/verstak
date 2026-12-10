@@ -145,40 +145,48 @@ test("nested dataForSensor.click blocks outer OnClick via token gate", async t =
   t.is(outerClicks, 1)
 })
 
-test("Button is DOM factory (ButtonModelBase) and click path has no pointer", async t => {
-  const model = Transaction.run(null, () => composeButtonModel({ label: "x" }))
+test("Button primary click updates clicked and action; no pointer or auxclick", async t => {
+  let actions = 0
+  const model = Transaction.run(null, () => composeButtonModel({
+    label: "x",
+    action() {
+      actions++
+    },
+  }))
   t.true(model instanceof ButtonModelBase)
 
-  let clicks = 0
   let target: HTMLElement | undefined
   let track: ReturnType<typeof trackElement> | undefined
   mountedHost = document.createElement("div")
   mountedRoot = mountOn(mountedHost, () => {
-    Div({
-      key: "btn-host",
-      mode: Mode.autonomous,
-      body() {
+    Button({
+      key: "btn",
+      preparation() {
+        this.model = model
+      },
+      body(el, base) {
         target = this.native
-        track = trackElement(target)
-        OnClick(() => {
-          if (model instanceof ButtonModelBase) {
-            model.notifyClicked()
-          }
-          clicks++
-        }, { key: "OnClick", nativeTarget: target })
+        if (track === undefined) {
+          track = trackElement(this.native)
+        }
+        base()
       },
     })
   })
   await flush()
 
   t.is(track!.active("click"), 1)
+  t.is(track!.active("auxclick"), 0)
   t.is(track!.active("pointerdown"), 0)
   t.is(track!.active("pointermove"), 0)
   t.is(track!.active("pointerup"), 0)
   t.is(typeof Button, "function")
 
   target!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
-  t.is(clicks, 1)
+  t.is(actions, 1)
   t.true(model.clicked)
+
+  target!.dispatchEvent(new MouseEvent("auxclick", { bubbles: true, button: 2 }))
+  t.is(actions, 1)
   track!.restore()
 })
