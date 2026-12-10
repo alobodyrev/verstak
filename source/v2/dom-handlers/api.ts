@@ -6,8 +6,8 @@
 // automatically licensed under the license referred above.
 
 export type { ClickButtonFilter } from "./clickHelpers.js"
-export type { ClickAction, ClickActionAsync, ClickOptions } from "./OnClick.js"
-export { OnClick, OnClickAsync } from "./OnClick.js"
+export type { ClickAction, ClickOptions } from "./OnClick.js"
+export { OnClick } from "./OnClick.js"
 export type { ScrollAction, ScrollOptions } from "./OnScroll.js"
 export { OnScroll } from "./OnScroll.js"
 export type { WheelAction, WheelOptions } from "./OnWheel.js"

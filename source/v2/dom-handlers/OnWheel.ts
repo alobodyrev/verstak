@@ -5,9 +5,10 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { Mode, ReactiveTreeNode, Transaction } from "reactronic"
+import { Mode, Transaction, type ReactiveTreeNode } from "reactronic"
 import { El } from "../../core/El.js"
 import { PseudoElement } from "../../core/Elements.js"
+import { resolveNative } from "./resolveNative.js"
 
 /** Optional arguments for {@link OnWheel}. */
 export type WheelOptions = {
@@ -112,18 +113,6 @@ export function OnWheel(
       model.native = undefined
     },
   })
-}
-
-function resolveNative(
-  node: ReactiveTreeNode<El>,
-  nativeTarget: Element | undefined,
-): Element | undefined {
-  if (nativeTarget !== undefined) {
-    return nativeTarget
-  }
-  const hostNode = ReactiveTreeNode.findMatchingHost<El, El>(node, n =>
-    n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
-  return hostNode?.element.native as Element | undefined
 }
 
 function attachWheelListener(model: WheelHandlerModel): void {

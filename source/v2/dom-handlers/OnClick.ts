@@ -15,8 +15,9 @@ import {
   wantsAuxiliaryClickListener,
   wantsPrimaryClickListener,
 } from "./clickHelpers.js"
+import { resolveNative } from "./resolveNative.js"
 
-/** Optional arguments for {@link OnClick} and {@link OnClickAsync}. */
+/** Optional arguments for {@link OnClick}. */
 export type ClickOptions = {
   /** PseudoElement key for stable identity under the parent. */
   key?: string
@@ -28,30 +29,22 @@ export type ClickOptions = {
 
 /**
  * Sync click action for {@link OnClick}: a void handler or {@link ToggleRef}.
- * Omit the call when there is no action.
+ * Omit the call when there is no action. Fire-and-forget async work belongs
+ * inside the handler (`void` / IIFE), not in a separate click API.
  */
 export type ClickAction =
   | ((event: MouseEvent) => void)
   | ToggleRef
 
-/**
- * Async click action for {@link OnClickAsync}: a Promise-returning handler
- * or {@link ToggleRef}. Omit the call when there is no action.
- */
-export type ClickActionAsync =
-  | ((event: MouseEvent) => Promise<void>)
-  | ToggleRef
-
-type AnyClickAction = ClickAction | ClickActionAsync
-
 /** @internal PseudoElement model for DOM click listener lifecycle. */
 type ClickHandlerModel = {
-  action: AnyClickAction | undefined
+  action: ClickAction | undefined
   buttons: ClickButtonFilter
   native: Element | undefined
-  onClick: ((event: Event) => void) | undefined
-  onAuxClick: ((event: Event) => void) | undefined
-  invoke: (action: AnyClickAction | undefined, event: MouseEvent) => void
+  /** Shared `click` / `auxclick` listener. Created once per attach cycle. */
+  handler: ((event: Event) => void) | undefined
+  clickAttached: boolean
+  auxAttached: boolean
 }
 
 /**
@@ -72,8 +65,9 @@ type ClickHandlerModel = {
  * Nested targets: if the host publishes `dataForSensor.click`, the action runs
  * only when that token is the innermost click payload on `composedPath()`.
  *
- * Sync errors propagate immediately (no async wrapper). For Promise-based
- * handlers use {@link OnClickAsync}.
+ * Sync errors propagate immediately. Async work inside the handler is the
+ * caller's responsibility (`void` the promise; open a new `Transaction` after
+ * `await`).
  *
  * @param action Sync callback or `ToggleRef`. Required; do not call when there is no action.
  * @param options Optional PseudoElement key, button filter, and explicit native host.
@@ -82,35 +76,6 @@ type ClickHandlerModel = {
 export function OnClick(
   action: ClickAction,
   options?: ClickOptions,
-): ReactiveTreeNode<El<void, ClickHandlerModel>> {
-  return describeDomClick(action, options, invokeSyncClickAction)
-}
-
-/**
- * Same lifecycle and nesting rules as {@link OnClick}, including moving listeners
- * when the resolved native host changes, for **async** handlers.
- *
- * The handler runs inside `Transaction.run` until the first `await`; the returned
- * `Promise` is then awaited. Rejections are not swallowed (rethrown on a microtask).
- * After the first `await`, further Reactronic writes need their own `Transaction`.
- *
- * `ToggleRef` is applied synchronously (same as {@link OnClick}).
- *
- * @param action Async callback or `ToggleRef`. Required; do not call when there is no action.
- * @param options Optional PseudoElement key, button filter, and explicit native host.
- * @returns The PseudoElement node that owns the listeners.
- */
-export function OnClickAsync(
-  action: ClickActionAsync,
-  options?: ClickOptions,
-): ReactiveTreeNode<El<void, ClickHandlerModel>> {
-  return describeDomClick(action, options, invokeAsyncClickAction)
-}
-
-function describeDomClick(
-  action: AnyClickAction,
-  options: ClickOptions | undefined,
-  invoke: (action: AnyClickAction | undefined, event: MouseEvent) => void,
 ): ReactiveTreeNode<El<void, ClickHandlerModel>> {
   const key = options?.key
   const buttons = options?.buttons ?? "left"
@@ -121,18 +86,14 @@ function describeDomClick(
     mode: Mode.autonomous,
     signalArgs: { action, nativeTarget, buttons },
     preparation(el) {
-      const hostNode = nativeTarget === undefined
-        ? ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
-          n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
-        : undefined
-      const native = nativeTarget ?? hostNode?.element.native as Element | undefined
+      const native = resolveNative(el.node, nativeTarget)
       const model: ClickHandlerModel = {
         action,
         buttons,
         native,
-        onClick: undefined,
-        onAuxClick: undefined,
-        invoke,
+        handler: undefined,
+        clickAttached: false,
+        auxAttached: false,
       }
       el.model = model
       if (native !== undefined) {
@@ -145,12 +106,7 @@ function describeDomClick(
         return
       }
       model.action = action
-      model.invoke = invoke
-      const hostNode = nativeTarget === undefined
-        ? ReactiveTreeNode.findMatchingHost<El, El>(el.node, n =>
-          n.element.native instanceof HTMLElement || n.element.native instanceof SVGElement)
-        : undefined
-      const native = nativeTarget ?? hostNode?.element.native as Element | undefined
+      const native = resolveNative(el.node, nativeTarget)
       const buttonsChanged = model.buttons !== buttons
       model.buttons = buttons
       // Element recreates its partition when the first child changes. The PseudoElement
@@ -158,8 +114,9 @@ function describeDomClick(
       if (native !== model.native) {
         detachClickListeners(model)
         model.native = native
-        if (native !== undefined)
+        if (native !== undefined) {
           syncClickListeners(model)
+        }
       }
       else if (buttonsChanged && model.native !== undefined) {
         syncClickListeners(model)
@@ -178,52 +135,66 @@ function describeDomClick(
 }
 
 function syncClickListeners(model: ClickHandlerModel): void {
+  model.clickAttached = syncClickListener(
+    model, "click", wantsPrimaryClickListener(model.buttons), model.clickAttached,
+  )
+  model.auxAttached = syncClickListener(
+    model, "auxclick", wantsAuxiliaryClickListener(model.buttons), model.auxAttached,
+  )
+  if (!model.clickAttached && !model.auxAttached) {
+    model.handler = undefined
+  }
+}
+
+function syncClickListener(
+  model: ClickHandlerModel,
+  type: "click" | "auxclick",
+  want: boolean,
+  attached: boolean,
+): boolean {
   const native = model.native
   if (native === undefined) {
-    return
+    return false
   }
+  if (want && !attached) {
+    native.addEventListener(type, ensureClickHandler(model))
+    return true
+  }
+  if (!want && attached) {
+    const handler = model.handler
+    if (handler !== undefined) {
+      native.removeEventListener(type, handler)
+    }
+    return false
+  }
+  return attached
+}
 
-  const wantClick = wantsPrimaryClickListener(model.buttons)
-  const wantAux = wantsAuxiliaryClickListener(model.buttons)
-
-  if (wantClick && model.onClick === undefined) {
-    const onClick = (event: Event): void => {
+function ensureClickHandler(model: ClickHandlerModel): (event: Event) => void {
+  let handler = model.handler
+  if (handler === undefined) {
+    handler = (event: Event): void => {
       dispatchClick(model, event as MouseEvent)
     }
-    model.onClick = onClick
-    native.addEventListener("click", onClick)
+    model.handler = handler
   }
-  else if (!wantClick && model.onClick !== undefined) {
-    native.removeEventListener("click", model.onClick)
-    model.onClick = undefined
-  }
-
-  if (wantAux && model.onAuxClick === undefined) {
-    const onAuxClick = (event: Event): void => {
-      dispatchClick(model, event as MouseEvent)
-    }
-    model.onAuxClick = onAuxClick
-    native.addEventListener("auxclick", onAuxClick)
-  }
-  else if (!wantAux && model.onAuxClick !== undefined) {
-    native.removeEventListener("auxclick", model.onAuxClick)
-    model.onAuxClick = undefined
-  }
+  return handler
 }
 
 function detachClickListeners(model: ClickHandlerModel): void {
   const native = model.native
-  if (native === undefined) {
-    return
+  const handler = model.handler
+  if (native !== undefined && handler !== undefined) {
+    if (model.clickAttached) {
+      native.removeEventListener("click", handler)
+    }
+    if (model.auxAttached) {
+      native.removeEventListener("auxclick", handler)
+    }
   }
-  if (model.onClick !== undefined) {
-    native.removeEventListener("click", model.onClick)
-    model.onClick = undefined
-  }
-  if (model.onAuxClick !== undefined) {
-    native.removeEventListener("auxclick", model.onAuxClick)
-    model.onAuxClick = undefined
-  }
+  model.clickAttached = false
+  model.auxAttached = false
+  model.handler = undefined
 }
 
 function dispatchClick(model: ClickHandlerModel, event: MouseEvent): void {
@@ -234,11 +205,11 @@ function dispatchClick(model: ClickHandlerModel, event: MouseEvent): void {
   if (native === undefined || !passesClickTokenGate(native, event)) {
     return
   }
-  model.invoke(model.action, event)
+  invokeClickAction(model.action, event)
 }
 
 /** Sync path: no Promise, no microtask; errors propagate on the call stack. */
-function invokeSyncClickAction(action: AnyClickAction | undefined, event: MouseEvent): void {
+function invokeClickAction(action: ClickAction | undefined, event: MouseEvent): void {
   if (action === undefined) {
     return
   }
@@ -247,35 +218,7 @@ function invokeSyncClickAction(action: AnyClickAction | undefined, event: MouseE
       action.toggle()
     }
     else {
-      (action as (event: MouseEvent) => void)(event)
+      action(event)
     }
   })
-}
-
-/**
- * Async path: sync prelude inside Transaction, then await the Promise.
- * ToggleRef stays synchronous.
- */
-function invokeAsyncClickAction(action: AnyClickAction | undefined, event: MouseEvent): void {
-  if (action === undefined) {
-    return
-  }
-  if (action instanceof ToggleRef) {
-    Transaction.run(null, () => {
-      action.toggle()
-    })
-    return
-  }
-  const run = action as (event: MouseEvent) => Promise<void>
-  void (async () => {
-    try {
-      const outcome = Transaction.run(null, () => run(event))
-      await outcome
-    }
-    catch (error) {
-      queueMicrotask(() => {
-        throw error
-      })
-    }
-  })()
 }
