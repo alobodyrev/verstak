@@ -8,6 +8,7 @@
 import { ReactiveTreeNode, ReactiveSystem, Priority, Handler, proceedSyncOrAsync } from "reactronic"
 import { El } from "./El.js"
 import { Constants, ElDriver, ElImpl } from "./ElDriver.js"
+import { SymHtmlSensors } from "./sensors/DataForSensor.js"
 
 // WebDriver
 
@@ -35,6 +36,8 @@ export class WebDriver<T extends Element, M = unknown> extends ElDriver<T, M> {
     if (native) {
       this.clearExtraAttributesAndProperties(node)
       native.resizeObserver?.unobserve(native) // is it really needed or browser does this automatically?
+      const sensors = (native as { [SymHtmlSensors]?: { dispose?: () => void } })[SymHtmlSensors]
+      sensors?.dispose?.()
       if (isLeader)
         native.remove()
     }
