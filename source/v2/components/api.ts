@@ -7,6 +7,8 @@
 
 export * from "./Button.v.js"
 export * from "./Checkbox.v.js"
+export { Theme } from "./Theme.js"
+export type { ButtonStyling, InputStyling, ToggleStyling } from "./Theme.js"
 export {
   Input,
   InputModelBase,

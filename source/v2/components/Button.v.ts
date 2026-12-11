@@ -23,6 +23,7 @@ import { HostClick } from "./HostClick.js"
 export type ButtonModel = {
   icon?: string
   label?: string
+  labelIsFormatted?: boolean
   action?(): void
   readonly clicked: boolean
 }
@@ -35,6 +36,7 @@ export type ButtonModel = {
 export class ButtonModelBase extends RxObject implements ButtonModel {
   icon: string | undefined
   label: string | undefined
+  labelIsFormatted: boolean | undefined
   action: (() => void) | undefined
   private _clickCounter: number
 
@@ -84,7 +86,16 @@ export function composeButtonModel(
 export function Button<M extends ButtonModelBase = ButtonModelBase>(
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
 ): ReactiveTreeNode<El<HTMLElement, M>> {
-  return Block<M>(derivative(declaration, {
+  return Block<M>(derivative(declaration, buttonDeclaration<M>()))
+}
+
+/**
+ * Declaration of {@link Button}, not bound to a host element.
+ * For heirs that render on another tag or add their own layer under `declaration`.
+ */
+export function buttonDeclaration<M extends ButtonModelBase = ButtonModelBase>(
+): ReactiveTreeNodeDecl<El<HTMLElement, M>> {
+  return {
     mode: Mode.autonomous,
     preparation() {
       this.model ??= composeButtonModel() as unknown as M
@@ -95,7 +106,7 @@ export function Button<M extends ButtonModelBase = ButtonModelBase>(
       this.useStylingPreset(theme.main)
       if (m.icon) {
         Icon(m.icon, {
-          key: "icon",
+          key: `icon:${m.icon}`,
           body(el, base) {
             base()
             this.useStylingPreset(theme.icon)
@@ -106,7 +117,7 @@ export function Button<M extends ButtonModelBase = ButtonModelBase>(
         Span({
           key: "label",
           body() {
-            this.textIsFormatted = false
+            this.textIsFormatted = m.labelIsFormatted ?? false
             this.text = m.label
             this.useStylingPreset(theme.label)
           },
@@ -116,5 +127,5 @@ export function Button<M extends ButtonModelBase = ButtonModelBase>(
         this.model.click()
       })
     },
-  }))
+  }
 }

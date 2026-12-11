@@ -8,15 +8,17 @@
 import { Mode, Transaction, type ReactiveTreeNode } from "reactronic"
 import { El } from "../../core/El.js"
 import { PseudoElement } from "../../core/Elements.js"
+import { passesClickTokenGate } from "../dom-handlers/clickHelpers.js"
 
 /**
  * One native `click` listener on the component element.
- * Runs `action` only — no button filter, auxclick, or click token.
+ * Runs `action` only — no button filter or auxclick.
+ * Skips clicks that belong to a nested element with its own `dataForSensor.click`.
  */
 type ClickBinding = {
   native: Element | undefined
   action: () => void
-  onClick: () => void
+  onClick: (event: Event) => void
 }
 
 export function HostClick(
@@ -58,7 +60,10 @@ function createClickBinding(action: () => void): ClickBinding {
   const binding: ClickBinding = {
     native: undefined,
     action,
-    onClick: () => {
+    onClick: (event: Event) => {
+      if (binding.native !== undefined && !passesClickTokenGate(binding.native, event as MouseEvent)) {
+        return
+      }
       Transaction.run(null, () => {
         binding.action()
       })
