@@ -14,7 +14,11 @@ export {
   InputModelBase,
   composeInputModel,
 } from "./Input.v.js"
-export type { InputModel } from "./Input.v.js"
+export type {
+  InputModel,
+  InputModelResolver,
+  NativeInputOptions,
+} from "./Input.v.js"
 export {
   Toggle,
   ToggleModelBase,

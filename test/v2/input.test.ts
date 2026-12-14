@@ -10,6 +10,7 @@ import "verstak/html"
 import { Transaction } from "reactronic"
 import type { ReactiveTreeNode } from "reactronic"
 import { Input, InputModelBase, composeInputModel } from "verstak/v2"
+import type { FocusModel } from "../../source/core/sensors/FocusSensor.js"
 import type { El } from "../../source/core/El.js"
 import { destroyRoot, flush, mountOn } from "../helpers/harness.js"
 
@@ -44,6 +45,20 @@ test.afterEach.always(() => {
   }
   mountedHost?.remove()
   mountedHost = undefined
+})
+
+test("InputModel API omits focus callbacks and keeps isEditMode reactive", t => {
+  const model = Transaction.run(null, () => composeInputModel({
+    text: "seed",
+    isEditMode: true,
+  }))
+  t.false("onFocusIn" in model)
+  t.false("onFocusOut" in model)
+  t.is(model.isEditMode, true)
+  Transaction.run(null, () => {
+    model.isEditMode = false
+  })
+  t.is(model.isEditMode, false)
 })
 
 test("Input commits text on Enter and ignores other keys unless hot", async t => {
@@ -93,6 +108,45 @@ test("Input calls overridden applyText and select", async t => {
   await flush()
   t.is(model.selected, "beta")
   t.is(model.picks, 1)
+})
+
+test("native Input keeps HTMLInputElement and external focus model", async t => {
+  const focus: FocusModel = Transaction.run(null, () => ({
+    isEditMode: false,
+  }))
+  class NativeHostModel extends InputModelBase {
+    focus: FocusModel
+    constructor() {
+      super({ text: "seed" })
+      this.focus = focus
+    }
+  }
+  const model = Transaction.run(null, () => new NativeHostModel())
+  let host: HTMLElement | undefined
+  mountedHost = document.createElement("div")
+  mountedRoot = mountOn(mountedHost, () => {
+    Input({
+      key: "native-input",
+      preparation() {
+        this.model = model as never
+        host = this.native
+      },
+    }, {
+      native: true,
+      resolveFocus: m => (m as NativeHostModel).focus,
+      configureField(el, m) {
+        el.native.value = m.text
+      },
+    }, element => element.model as NativeHostModel)
+  })
+  await flush()
+  t.true(host instanceof HTMLElement)
+  t.is(host!.tagName, "SECTION")
+  const field = host!.querySelector("input")
+  t.true(field instanceof HTMLInputElement)
+  t.is(field!.value, "seed")
+  t.is(field!.dataForSensor.focus, focus)
+  t.is(host!.querySelector("[contenteditable='true']"), null)
 })
 
 test("Input key listeners detach on finalization", async t => {

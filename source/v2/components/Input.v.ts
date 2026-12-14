@@ -8,8 +8,9 @@
 import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, derivative, transaction } from "reactronic"
 import { El, Horizontal, Vertical } from "../../core/El.js"
 import { Block, rowBreak } from "../../core/Elements.js"
+import { Input as HtmlInput, Section } from "../../html/HtmlElements.js"
 import { OnFocus } from "../../core/sensors/Handlers.js"
-import type { FocusModel, FocusSensor } from "../../core/sensors/FocusSensor.js"
+import type { FocusModel } from "../../core/sensors/FocusSensor.js"
 import { OnClick } from "../dom-handlers/OnClick.js"
 import { OnKeyDown, OnKeyUp } from "../dom-handlers/OnKey.js"
 import { OnScroll } from "../dom-handlers/OnScroll.js"
@@ -20,19 +21,21 @@ import { Theme, type InputStyling } from "./Theme.js"
  * View model of {@link Input}.
  *
  * Focus (`isEditMode`) stays on {@link FocusModel} / FocusSensor + {@link OnFocus}.
+ * Callbacks `onFocusIn` / `onFocusOut` stay on the shared {@link FocusModel}, not here.
  * {@link InputModelBase.select} writes {@link selected}; {@link multiSelected} is for heirs.
  */
-export type InputModel<T = string> = FocusModel & {
-  icon?: string
-  text: string
-  options: Array<T>
-  selected: T | undefined
-  multiSelected: Set<T>
-  position: number
-  isMultiLineText: boolean
-  isHotText: boolean
-  inputStyle: string
-}
+export type InputModel<T = string> =
+  Pick<FocusModel, "isEditMode"> & {
+    icon?: string
+    text: string
+    options: Array<T>
+    selected: T | undefined
+    multiSelected: Set<T>
+    position: number
+    isMultiLineText: boolean
+    isHotText: boolean
+    inputStyle: string
+  }
 
 /**
  * Default {@link InputModel}. Subclass it when a field needs extra edit behavior.
@@ -51,8 +54,6 @@ export class InputModelBase<T = string> extends RxObject implements InputModel<T
   isEditMode: boolean
   isHotText: boolean
   inputStyle: string
-  onFocusIn: ((focus: FocusSensor) => void) | undefined
-  onFocusOut: ((focus: FocusSensor) => void) | undefined
 
   constructor(props?: Partial<InputModel<T>>) {
     super()
@@ -66,8 +67,6 @@ export class InputModelBase<T = string> extends RxObject implements InputModel<T
     this.isEditMode = props?.isEditMode ?? false
     this.isHotText = props?.isHotText ?? false
     this.inputStyle = props?.inputStyle ?? ""
-    this.onFocusIn = props?.onFocusIn
-    this.onFocusOut = props?.onFocusOut
   }
 
   /** Commits field text (Enter, or every key when {@link isHotText}). */
@@ -90,6 +89,30 @@ export function composeInputModel<T = string>(
   return new InputModelBase(props)
 }
 
+/** Resolves a reactive {@link InputModelBase} from an element that may hold adapted props. */
+export type InputModelResolver<
+  P,
+  M extends InputModelBase = InputModelBase,
+> = (element: El<HTMLElement, P>) => M
+
+/**
+ * Native HTML input presentation for heirs that keep a real {@link HTMLInputElement}.
+ * Does not apply {@link Theme.input} styling; focus comes from {@link resolveFocus}.
+ */
+export interface NativeInputOptions<
+  M extends InputModelBase = InputModelBase,
+> {
+  native: true
+  inputBuilder?: ReactiveTreeNodeDecl<El<HTMLInputElement>>
+  resolveFocus: (model: M) => FocusModel | undefined
+  renderBefore?: (model: M) => void
+  renderAfter?: (model: M) => void
+  configureField?: (
+    element: El<HTMLInputElement>,
+    model: M,
+  ) => void
+}
+
 /**
  * Text field with DOM keyboard/scroll handling and FocusSensor for edit mode.
  *
@@ -98,18 +121,42 @@ export function composeInputModel<T = string>(
  * Extend via the usual verstak basis chain. Call `base()` from `body` to keep
  * the default UI. Custom models should extend {@link InputModelBase}.
  * Importing this module does not switch the active sensor implementation.
+ *
+ * Pass {@link NativeInputOptions} + {@link resolveModel} for a native
+ * {@link HTMLInputElement} under a {@link Section} container (no Theme.input / popup).
  */
 export function Input<T = string, M extends InputModelBase<T> = InputModelBase<T>>(
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
-): ReactiveTreeNode<El<HTMLElement, M>> {
-  return Block<M>(derivative(declaration, {
+): ReactiveTreeNode<El<HTMLElement, M>>
+export function Input<P, M extends InputModelBase>(
+  declaration: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  options: NativeInputOptions<M>,
+  resolveModel: InputModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>>
+export function Input<P, M extends InputModelBase = InputModelBase>(
+  declaration?: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  options?: NativeInputOptions<M>,
+  resolveModel?: InputModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>> {
+  if (options?.native === true) {
+    return Section<P>(appendBasis(declaration, {
+      mode: Mode.autonomous,
+      body() {
+        const m = resolveInputModel(this, resolveModel)
+        options.renderBefore?.(m)
+        InputField(m, Theme.input, options)
+        options.renderAfter?.(m)
+      },
+    }))
+  }
+  return Block<P>(appendBasis(declaration, {
     mode: Mode.autonomous,
     preparation() {
-      this.model ??= composeInputModel() as unknown as M
+      this.model ??= composeInputModel() as P
       this.native.dataForSensor.focus = this.model
     },
     body() {
-      const m = this.model
+      const m = resolveInputModel(this, resolveModel) as InputModelBase
       const theme = Theme.input
       this.useStylingPreset(theme.main)
       if (m.icon) {
@@ -130,7 +177,32 @@ export function Input<T = string, M extends InputModelBase<T> = InputModelBase<T
 function InputField<T>(
   model: InputModelBase<T>,
   styling: InputStyling,
-): ReactiveTreeNode<El<HTMLElement>> {
+): ReactiveTreeNode<El<HTMLElement>>
+function InputField<M extends InputModelBase>(
+  model: M,
+  styling: InputStyling,
+  options: NativeInputOptions<M>,
+): ReactiveTreeNode<El<HTMLInputElement>>
+function InputField<M extends InputModelBase>(
+  model: M,
+  styling: InputStyling,
+  options?: NativeInputOptions<M>,
+): ReactiveTreeNode<El<HTMLElement>> | ReactiveTreeNode<El<HTMLInputElement>> {
+  if (options !== undefined) {
+    return HtmlInput(derivative(options.inputBuilder, {
+      key: InputField.name,
+      body(el, base) {
+        const e = el.native
+        const focus = options.resolveFocus(model)
+        e.dataForSensor.focus = focus
+        if (focus !== undefined) {
+          OnFocus(e, focus, undefined, "InputFocus")
+        }
+        options.configureField?.(el, model)
+        base()
+      },
+    }))
+  }
   return Block({
     key: InputField.name,
     preparation() {
@@ -142,10 +214,11 @@ function InputField<T>(
         this.useStylingPreset(model.inputStyle)
       }
       this.native.tabIndex = 0
-      this.native.dataForSensor.focus = model
     },
     body() {
       const e = this.native
+      const focus = model
+      e.dataForSensor.focus = focus
       if (!model.isEditMode) {
         this.text = model.text
       }
@@ -155,7 +228,7 @@ function InputField<T>(
       OnKeyUp((event) => {
         handleFieldKey(model, e, event, "up")
       }, { key: "field-keyup", nativeTarget: e })
-      OnFocus(e, model)
+      OnFocus(e, focus, undefined, "InputFocus")
     },
   })
 }
@@ -198,6 +271,35 @@ function InputPopup<T>(
       }
     },
   })
+}
+
+/**
+ * Like {@link derivative}, but appends `basis` under an existing basis chain
+ * so nested `derivative(outer, middle)` + `Input(...)` keeps the middle layer.
+ */
+function appendBasis<E>(
+  declaration: ReactiveTreeNodeDecl<E> | undefined,
+  basis: ReactiveTreeNodeDecl<E>,
+): ReactiveTreeNodeDecl<E> {
+  if (declaration === undefined) {
+    return basis
+  }
+  let tail: ReactiveTreeNodeDecl<E> = declaration
+  while (tail.basis !== undefined) {
+    tail = tail.basis
+  }
+  tail.basis = basis
+  return declaration
+}
+
+function resolveInputModel<P, M extends InputModelBase>(
+  element: El<HTMLElement, P>,
+  resolveModel: InputModelResolver<P, M> | undefined,
+): M {
+  if (resolveModel !== undefined) {
+    return resolveModel(element)
+  }
+  return element.model as unknown as M
 }
 
 function handleFieldKey<T>(
