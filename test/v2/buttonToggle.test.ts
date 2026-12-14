@@ -7,18 +7,20 @@
 
 import test from "ava"
 import "verstak/html"
-import { Transaction } from "reactronic"
-import type { ReactiveTreeNode } from "reactronic"
+import { ReactiveTreeNode, Transaction } from "reactronic"
 import {
   Button,
   ButtonModelBase,
   Checkbox,
   Toggle,
   ToggleModelBase,
+  composeButtonModel,
   composeToggleModel,
 } from "verstak/v2"
 import type { El } from "../../source/core/El.js"
-import { destroyRoot, flush, mountOn } from "../helpers/harness.js"
+import { Div, Span } from "verstak/html"
+import { destroyRoot, flush, mountOn, relaunchBody } from "../helpers/harness.js"
+import { withComposedPath } from "../helpers/events.js"
 import { trackElement } from "../helpers/listeners.js"
 
 class ExtraButtonModel extends ButtonModelBase {
@@ -46,6 +48,20 @@ class ExtraToggleModel extends ToggleModelBase {
   override toggle(): void {
     super.toggle()
     this.flips++
+  }
+}
+
+class OrderedButtonModel extends ButtonModelBase {
+  private readonly _onNotify: () => void
+
+  constructor(onNotify: () => void, onAction: () => void) {
+    super({ label: "order", action: onAction })
+    this._onNotify = onNotify
+  }
+
+  override notifyClicked(): void {
+    this._onNotify()
+    super.notifyClicked()
   }
 }
 
@@ -191,6 +207,205 @@ test("Button click listener detaches on finalization", async t => {
   t.is(actions, 0)
   t.false(model.clicked)
   track!.restore()
+})
+
+test("Button single click invokes click once and notify before action", async t => {
+  const order: string[] = []
+  const model = Transaction.run(null, () => new OrderedButtonModel(
+    () => { order.push("notify") },
+    () => { order.push("action") },
+  ))
+  const target = await mountControl(capture => {
+    Button({
+      key: "btn",
+      preparation() {
+        this.model = model
+        capture(this.native)
+      },
+    })
+  })
+
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  t.deepEqual(order, ["notify", "action"])
+  t.true(model.clicked)
+})
+
+test("Button click works on part, label, and icon", async t => {
+  let actions = 0
+  const model = Transaction.run(null, () => composeButtonModel({
+    icon: "fa-icon",
+    label: "Caption",
+    action() {
+      actions++
+    },
+  }))
+
+  const target = await mountControl(capture => {
+    Button({
+      key: "btn",
+      preparation() {
+        this.model = model
+        capture(this.native)
+      },
+    })
+  })
+
+  const part = target.querySelector("part")
+  const label = [...target.querySelectorAll("span")].find(el => el.innerText === "Caption")
+  const icon = target.querySelector("el")
+  t.true(part instanceof HTMLElement)
+  t.true(label instanceof HTMLElement)
+  t.true(icon instanceof HTMLElement)
+
+  part!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  label!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  icon!.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  t.is(actions, 3)
+})
+
+test("nested click token blocks Button HostClick", async t => {
+  let actions = 0
+  const model = Transaction.run(null, () => composeButtonModel({
+    label: "outer",
+    action() {
+      actions++
+    },
+  }))
+  let nested: HTMLElement | undefined
+
+  const target = await mountControl(capture => {
+    Button({
+      key: "btn",
+      preparation() {
+        this.model = model
+        this.native.dataForSensor.click = "button"
+        capture(this.native)
+      },
+      body(_el, base) {
+        base()
+        Div({
+          key: "nested",
+          preparation() {
+            nested = this.native
+            this.native.dataForSensor.click = "nested-click"
+          },
+        })
+      },
+    })
+  })
+
+  const nestedEvent = withComposedPath(
+    new MouseEvent("click", { bubbles: true, button: 0 }),
+    [nested!, target, document.body, document],
+  )
+  nested!.dispatchEvent(nestedEvent)
+  t.is(actions, 0)
+
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  t.is(actions, 1)
+})
+
+test("Button model replacement updates click recipient; re-render keeps one handler", async t => {
+  let firstActions = 0
+  let secondActions = 0
+  const first = Transaction.run(null, () => composeButtonModel({
+    label: "first",
+    action() {
+      firstActions++
+    },
+  }))
+  const second = Transaction.run(null, () => composeButtonModel({
+    label: "second",
+    action() {
+      secondActions++
+    },
+  }))
+  let track: ReturnType<typeof trackElement> | undefined
+  let useSecond = false
+  let generation = 0
+
+  const target = await mountControl(capture => {
+    Button({
+      key: "btn",
+      signalArgs: { generation },
+      body(_el, base) {
+        this.model = useSecond ? second : first
+        if (track === undefined) {
+          track = trackElement(this.native)
+        }
+        capture(this.native)
+        base()
+      },
+    })
+  })
+
+  t.is(track!.active("click"), 1)
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  t.is(firstActions, 1)
+  t.is(secondActions, 0)
+
+  useSecond = true
+  generation++
+  relaunchBody(mountedRoot!, { generation })
+  await flush()
+
+  t.is(track!.active("click"), 1)
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  t.is(firstActions, 1)
+  t.is(secondActions, 1)
+  track!.restore()
+})
+
+test("standard Toggle keeps default indicator glyphs", async t => {
+  const model = Transaction.run(null, () => composeToggleModel({ label: "t" }))
+  const target = await mountControl(capture => {
+    Toggle({
+      key: "toggle",
+      preparation() {
+        this.model = model
+        capture(this.native)
+      },
+    })
+  })
+  t.is(indicatorText(target), "○")
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  await flush()
+  t.is(indicatorText(target), "●")
+})
+
+test("custom Toggle indicator replaces the default glyph", async t => {
+  const model = Transaction.run(null, () => composeToggleModel({ label: "Visible" }))
+  const target = await mountControl(capture => {
+    Toggle({
+      key: "toggle",
+      preparation() {
+        this.model = model
+        capture(this.native)
+      },
+    }, {
+      indicatorPosition: "after",
+      renderIndicator(m) {
+        Span({
+          key: "indicator",
+          body() {
+            this.text = m.checked ? "ON" : "OFF"
+          },
+        })
+      },
+    })
+  })
+
+  const texts = [...target.querySelectorAll("span")].map(el => el.innerText)
+  t.deepEqual(texts, ["Visible", "OFF"])
+  t.false(texts.includes("○"))
+  t.false(texts.includes("●"))
+
+  target.dispatchEvent(new MouseEvent("click", { bubbles: true, button: 0 }))
+  await flush()
+  t.deepEqual(
+    [...target.querySelectorAll("span")].map(el => el.innerText),
+    ["Visible", "ON"],
+  )
 })
 
 function indicatorText(host: HTMLElement): string {

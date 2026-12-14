@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, derivative, transaction } from "reactronic"
+import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, transaction } from "reactronic"
 import { El } from "../../core/El.js"
 import { Block } from "../../core/Elements.js"
 import { Span } from "../../html/HtmlElements.js"
@@ -76,32 +76,40 @@ export function composeButtonModel(
   return new ButtonModelBase(props)
 }
 
+/** Resolves a reactive {@link ButtonModelBase} from an element that may hold adapted props. */
+export type ButtonModelResolver<P> = (element: El<HTMLElement, P>) => ButtonModelBase
+
 /**
  * Button with a native primary click (no PointerSensor, no right-click).
  *
  * The click handler only calls {@link ButtonModelBase.click}.
  * Extend via the usual verstak basis chain. Call `base()` from `body` to keep
  * the default UI and click. Custom models should extend {@link ButtonModelBase}.
+ *
+ * Pass {@link resolveModel} when the element's `model` is a props bag and a derived
+ * component owns creation/sync of the reactive {@link ButtonModelBase}.
  */
 export function Button<M extends ButtonModelBase = ButtonModelBase>(
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
-): ReactiveTreeNode<El<HTMLElement, M>> {
-  return Block<M>(derivative(declaration, buttonDeclaration<M>()))
-}
-
-/**
- * Declaration of {@link Button}, not bound to a host element.
- * For heirs that render on another tag or add their own layer under `declaration`.
- */
-export function buttonDeclaration<M extends ButtonModelBase = ButtonModelBase>(
-): ReactiveTreeNodeDecl<El<HTMLElement, M>> {
-  return {
+): ReactiveTreeNode<El<HTMLElement, M>>
+export function Button<P>(
+  declaration: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  resolveModel: ButtonModelResolver<P>,
+): ReactiveTreeNode<El<HTMLElement, P>>
+export function Button<P, M extends ButtonModelBase = ButtonModelBase>(
+  declaration?: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  resolveModel?: ButtonModelResolver<P>,
+): ReactiveTreeNode<El<HTMLElement, P>> {
+  return Block<P>(appendBasis(declaration, {
     mode: Mode.autonomous,
     preparation() {
-      this.model ??= composeButtonModel() as unknown as M
+      if (resolveModel === undefined) {
+        // Standard path: P extends ButtonModelBase (see overloads).
+        this.model ??= composeButtonModel() as P
+      }
     },
     body() {
-      const m = this.model
+      const m = resolveButtonModel(this, resolveModel)
       const theme = Theme.button
       this.useStylingPreset(theme.main)
       if (m.icon) {
@@ -124,8 +132,37 @@ export function buttonDeclaration<M extends ButtonModelBase = ButtonModelBase>(
         })
       }
       HostClick(this.native, () => {
-        this.model.click()
+        resolveButtonModel(this, resolveModel).click()
       })
     },
+  }))
+}
+
+/**
+ * Like {@link derivative}, but appends `basis` under an existing basis chain
+ * so nested `derivative(outer, middle)` + `Button(...)` keeps the middle layer.
+ */
+function appendBasis<E>(
+  declaration: ReactiveTreeNodeDecl<E> | undefined,
+  basis: ReactiveTreeNodeDecl<E>,
+): ReactiveTreeNodeDecl<E> {
+  if (declaration === undefined) {
+    return basis
   }
+  let tail: ReactiveTreeNodeDecl<E> = declaration
+  while (tail.basis !== undefined) {
+    tail = tail.basis
+  }
+  tail.basis = basis
+  return declaration
+}
+
+function resolveButtonModel<P>(
+  element: El<HTMLElement, P>,
+  resolveModel: ButtonModelResolver<P> | undefined,
+): ButtonModelBase {
+  if (resolveModel !== undefined) {
+    return resolveModel(element)
+  }
+  return element.model as ButtonModelBase
 }

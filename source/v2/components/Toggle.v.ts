@@ -5,7 +5,7 @@
 // By contributing, you agree that your contributions will be
 // automatically licensed under the license referred above.
 
-import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, derivative, transaction } from "reactronic"
+import { ReactiveTreeNode, ReactiveTreeNodeDecl, Mode, RxObject, transaction } from "reactronic"
 import { El } from "../../core/El.js"
 import { Block } from "../../core/Elements.js"
 import { Span } from "../../html/HtmlElements.js"
@@ -63,6 +63,18 @@ export function composeToggleModel(
   return new ToggleModelBase(props)
 }
 
+/** Presentation options for {@link Toggle} / {@link checkedControl}. */
+export interface ToggleOptions<M extends ToggleModelBase = ToggleModelBase> {
+  /** When set, replaces the default glyph indicator. */
+  renderIndicator?: (model: M) => void
+  /** Where the indicator is placed relative to the label. Default: `"before"`. */
+  indicatorPosition?: "before" | "after"
+}
+
+/** Resolves a reactive {@link ToggleModelBase} from an element that may hold adapted props. */
+export type ToggleModelResolver<P, M extends ToggleModelBase = ToggleModelBase> =
+  (element: El<HTMLElement, P>) => M
+
 /**
  * Shared chrome for boolean controls. `glyph` is the only visual difference
  * between {@link Toggle} and checkbox.
@@ -70,37 +82,52 @@ export function composeToggleModel(
 export function checkedControl<M extends ToggleModelBase = ToggleModelBase>(
   glyph: (model: ToggleModelBase) => string,
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
-): ReactiveTreeNode<El<HTMLElement, M>> {
-  return Block<M>(derivative(declaration, {
+  options?: ToggleOptions<M>,
+): ReactiveTreeNode<El<HTMLElement, M>>
+export function checkedControl<P, M extends ToggleModelBase>(
+  glyph: (model: ToggleModelBase) => string,
+  declaration: ReactiveTreeNodeDecl<El<HTMLElement, P>> | undefined,
+  options: ToggleOptions<M> | undefined,
+  resolveModel: ToggleModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>>
+export function checkedControl<P, M extends ToggleModelBase = ToggleModelBase>(
+  glyph: (model: ToggleModelBase) => string,
+  declaration?: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  options?: ToggleOptions<M>,
+  resolveModel?: ToggleModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>> {
+  const indicatorPosition = options?.indicatorPosition ?? "before"
+  return Block<P>(appendBasis(declaration, {
     mode: Mode.autonomous,
     preparation() {
-      this.model ??= composeToggleModel() as unknown as M
+      if (resolveModel === undefined) {
+        // Standard path: P extends ToggleModelBase (see overloads).
+        this.model ??= composeToggleModel() as P
+      }
     },
     body() {
-      const m = this.model
+      const m = resolveToggleModel(this, resolveModel)
       const toggleTheme = Theme.toggle
       this.useStylingPreset(toggleTheme.main)
-      Span({
-        key: "indicator",
-        body() {
-          this.textIsFormatted = false
-          this.text = glyph(m)
-          this.useStylingPreset(toggleTheme.icon)
-          this.style.color = m.checked && m.color !== undefined ? m.color : ""
-        },
-      })
-      if (m.label) {
-        Span({
-          key: "label",
-          body() {
-            this.textIsFormatted = false
-            this.text = m.label
-            this.useStylingPreset(toggleTheme.label)
-          },
-        })
+
+      const renderIndicator = (): void => {
+        if (options?.renderIndicator !== undefined) {
+          options.renderIndicator(m)
+        }
+        else {
+          renderDefaultIndicator(m, glyph)
+        }
+      }
+      if (indicatorPosition === "before") {
+        renderIndicator()
+        renderToggleLabel(m)
+      }
+      else {
+        renderToggleLabel(m)
+        renderIndicator()
       }
       HostClick(this.native, () => {
-        this.model.toggle()
+        resolveToggleModel(this, resolveModel).toggle()
       })
     },
   }))
@@ -115,10 +142,87 @@ export function checkedControl<M extends ToggleModelBase = ToggleModelBase>(
  */
 export function Toggle<M extends ToggleModelBase = ToggleModelBase>(
   declaration?: ReactiveTreeNodeDecl<El<HTMLElement, M>>,
-): ReactiveTreeNode<El<HTMLElement, M>> {
-  return checkedControl(toggleGlyph, declaration)
+  options?: ToggleOptions<M>,
+): ReactiveTreeNode<El<HTMLElement, M>>
+
+export function Toggle<P, M extends ToggleModelBase>(
+  declaration: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  options: ToggleOptions<M>,
+  resolveModel: ToggleModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>>
+
+export function Toggle<P, M extends ToggleModelBase = ToggleModelBase>(
+  declaration?: ReactiveTreeNodeDecl<El<HTMLElement, P>>,
+  options?: ToggleOptions<M>,
+  resolveModel?: ToggleModelResolver<P, M>,
+): ReactiveTreeNode<El<HTMLElement, P>> {
+  if (resolveModel !== undefined) {
+    return checkedControl(toggleGlyph, declaration, options, resolveModel)
+  }
+  return checkedControl(
+    toggleGlyph,
+    declaration as ReactiveTreeNodeDecl<El<HTMLElement, ToggleModelBase>> | undefined,
+    options as ToggleOptions<ToggleModelBase> | undefined,
+  ) as ReactiveTreeNode<El<HTMLElement, P>>
 }
 
 function toggleGlyph(model: ToggleModelBase): string {
   return model.checked ? "●" : "○"
+}
+
+function renderDefaultIndicator(
+  model: ToggleModelBase,
+  glyph: (model: ToggleModelBase) => string,
+): void {
+  const toggleTheme = Theme.toggle
+  Span({
+    key: "indicator",
+    body() {
+      this.textIsFormatted = false
+      this.text = glyph(model)
+      this.useStylingPreset(toggleTheme.icon)
+      this.style.color = model.checked && model.color !== undefined ? model.color : ""
+    },
+  })
+}
+
+function renderToggleLabel(model: ToggleModelBase): void {
+  if (!model.label) {
+    return
+  }
+  const toggleTheme = Theme.toggle
+  Span({
+    key: "label",
+    body() {
+      this.textIsFormatted = false
+      this.text = model.label
+      this.useStylingPreset(toggleTheme.label)
+    },
+  })
+}
+
+function resolveToggleModel<P, M extends ToggleModelBase>(
+  element: El<HTMLElement, P>,
+  resolveModel: ToggleModelResolver<P, M> | undefined,
+): M {
+  if (resolveModel !== undefined) {
+    return resolveModel(element)
+  }
+  return element.model as unknown as M
+}
+
+/** Like {@link derivative}, but appends `basis` under an existing basis chain. */
+function appendBasis<E>(
+  declaration: ReactiveTreeNodeDecl<E> | undefined,
+  basis: ReactiveTreeNodeDecl<E>,
+): ReactiveTreeNodeDecl<E> {
+  if (declaration === undefined) {
+    return basis
+  }
+  let tail: ReactiveTreeNodeDecl<E> = declaration
+  while (tail.basis !== undefined) {
+    tail = tail.basis
+  }
+  tail.basis = basis
+  return declaration
 }

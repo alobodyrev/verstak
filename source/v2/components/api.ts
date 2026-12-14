@@ -20,4 +20,9 @@ export {
   ToggleModelBase,
   composeToggleModel,
 } from "./Toggle.v.js"
-export type { ToggleModel } from "./Toggle.v.js"
+export type {
+  ToggleModel,
+  ToggleOptions,
+  ToggleModelResolver,
+} from "./Toggle.v.js"
+export type { ButtonModelResolver } from "./Button.v.js"
